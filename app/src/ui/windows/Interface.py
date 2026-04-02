@@ -1,0 +1,669 @@
+import json
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QFrame,
+    QFileDialog,
+    QGridLayout,
+    QHeaderView,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+class GUI(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.nav_buttons = []
+        self.konsept_state = None
+        self.kriter_state = None
+        self.ahp_tables_layout = None
+        self.saves_dir = self.saves_klasoru_hazirla()
+
+        self.setWindowTitle("Multicriteria Decision Support")
+        self.setMinimumSize(980, 640)
+
+        root = QWidget()
+        self.setCentralWidget(root)
+
+        main_layout = QVBoxLayout(root)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        top_bar = QWidget()
+        top_bar.setObjectName("top_bar")
+        top_bar.setFixedHeight(56)
+
+        top_bar_layout = QHBoxLayout(top_bar)
+        top_bar_layout.setContentsMargins(12, 8, 12, 8)
+        top_bar_layout.setSpacing(8)
+
+        self.stacked_widget = QStackedWidget()
+        self.stacked_widget.setObjectName("page_stack")
+
+        self.sayfalari_olustur(top_bar_layout)
+
+        main_layout.addWidget(top_bar)
+        main_layout.addWidget(self.stacked_widget, 1)
+
+        self.stilleri_uygula()
+        self.sayfa_degistir(0)
+
+    def sayfalari_olustur(self, top_bar_layout):
+        self.stacked_widget.addWidget(self.ana_sayfa_olustur())
+        self.stacked_widget.addWidget(self.ahp_sayfasi_olustur())
+
+        self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
+        self.nav_buttons.append(self.menu_butonu_olustur("AHP", 1))
+
+        for button in self.nav_buttons:
+            top_bar_layout.addWidget(button)
+
+        top_bar_layout.addStretch()
+        self.ahp_tablolari_guncelle()
+
+    def menu_butonu_olustur(self, text, index):
+        button = QPushButton(text)
+        button.setObjectName("nav_button")
+        button.setCheckable(True)
+        button.clicked.connect(lambda _checked=False, idx=index: self.sayfa_degistir(idx))
+        return button
+
+    def ana_sayfa_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(16)
+
+        title = QLabel("Ana Sayfa")
+        title.setObjectName("page_title")
+        subtitle = QLabel("Konsept ve kriterlerinizi + ile ekleyin.")
+        subtitle.setObjectName("page_subtitle")
+
+        card = QFrame()
+        card.setObjectName("home_card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(18, 18, 18, 18)
+        card_layout.setSpacing(14)
+
+        self.konsept_state = self.ekleme_bolumu_olustur(
+            "Konseptler", "Konsept adi", self.konsept_ekle
+        )
+        self.kriter_state = self.ekleme_bolumu_olustur(
+            "Kriterler", "Kriter adi", self.kriter_ekle
+        )
+
+        card_layout.addWidget(self.konsept_state["widget"])
+        card_layout.addWidget(self.kriter_state["widget"])
+        card_layout.addStretch()
+
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(6)
+
+        self.load_button = QPushButton("Yukle")
+        self.load_button.setObjectName("mini_action_button")
+        self.load_button.clicked.connect(self.verileri_yukle)
+
+        self.save_button = QPushButton("Kaydet")
+        self.save_button.setObjectName("mini_action_button")
+        self.save_button.clicked.connect(self.verileri_kaydet)
+
+        action_row.addStretch()
+        action_row.addWidget(self.load_button)
+        action_row.addWidget(self.save_button)
+        card_layout.addLayout(action_row)
+
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addWidget(card)
+        return page
+
+    def ekleme_bolumu_olustur(self, title_text, placeholder, add_handler):
+        section = QFrame()
+        section.setObjectName("input_section")
+        section_layout = QVBoxLayout(section)
+        section_layout.setContentsMargins(14, 14, 14, 14)
+        section_layout.setSpacing(10)
+
+        header_row = QHBoxLayout()
+        header_row.setContentsMargins(0, 0, 0, 0)
+
+        title = QLabel(title_text)
+        title.setObjectName("section_title")
+
+        toggle_button = QPushButton("+")
+        toggle_button.setObjectName("toggle_button")
+        toggle_button.setFixedSize(30, 30)
+
+        header_row.addWidget(title)
+        header_row.addStretch()
+        header_row.addWidget(toggle_button)
+
+        expand_panel = QFrame()
+        expand_panel.setObjectName("expand_panel")
+        expand_panel.setVisible(False)
+        expand_layout = QHBoxLayout(expand_panel)
+        expand_layout.setContentsMargins(10, 10, 10, 10)
+        expand_layout.setSpacing(8)
+
+        name_input = QLineEdit()
+        name_input.setObjectName("name_input")
+        name_input.setPlaceholderText(placeholder)
+
+        add_button = QPushButton("Ekle")
+        add_button.setObjectName("add_button")
+
+        expand_layout.addWidget(name_input, 1)
+        expand_layout.addWidget(add_button)
+
+        chips_wrap = QWidget()
+        chips_layout = QGridLayout(chips_wrap)
+        chips_layout.setContentsMargins(0, 0, 0, 0)
+        chips_layout.setHorizontalSpacing(8)
+        chips_layout.setVerticalSpacing(8)
+
+        section_layout.addLayout(header_row)
+        section_layout.addWidget(expand_panel)
+        section_layout.addWidget(chips_wrap)
+
+        toggle_button.clicked.connect(
+            lambda _checked=False: self.giris_panelini_degistir(expand_panel, toggle_button, name_input)
+        )
+        add_button.clicked.connect(add_handler)
+        name_input.returnPressed.connect(add_handler)
+
+        return {
+            "widget": section,
+            "toggle": toggle_button,
+            "panel": expand_panel,
+            "input": name_input,
+            "chips_layout": chips_layout,
+            "items": [],
+            "names": set(),
+        }
+
+    def giris_panelini_degistir(self, panel, button, input_box):
+        yeni_durum = not panel.isVisible()
+        panel.setVisible(yeni_durum)
+        button.setText("x" if yeni_durum else "+")
+        if yeni_durum:
+            input_box.setFocus()
+
+    def konsept_ekle(self):
+        self.oge_ekle(self.konsept_state)
+
+    def kriter_ekle(self):
+        self.oge_ekle(self.kriter_state)
+
+    def oge_ekle(self, state):
+        text = state["input"].text().strip()
+        if self.oge_ekle_by_name(state, text):
+            state["input"].clear()
+            state["panel"].setVisible(False)
+            state["toggle"].setText("+")
+            self.ahp_tablolari_guncelle()
+
+    def oge_ekle_by_name(self, state, text):
+        text = text.strip()
+        if not text:
+            return False
+
+        key = text.casefold()
+        if key in state["names"]:
+            return False
+
+        chip = QFrame()
+        chip.setObjectName("item_chip")
+        chip_layout = QHBoxLayout(chip)
+        chip_layout.setContentsMargins(10, 6, 8, 6)
+        chip_layout.setSpacing(8)
+
+        chip_label = QLabel(text)
+        chip_label.setObjectName("chip_label")
+        chip_label.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+
+        remove_button = QPushButton("x")
+        remove_button.setObjectName("chip_remove_button")
+        remove_button.setFixedSize(18, 18)
+        remove_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        remove_button.clicked.connect(
+            lambda _checked=False, s=state, k=key, w=chip: self.oge_sil(s, k, w)
+        )
+
+        chip_layout.addWidget(chip_label, 1)
+        chip_layout.addWidget(remove_button)
+
+        state["items"].append({"key": key, "name": text, "widget": chip})
+        state["names"].add(key)
+        self.chipleri_yerlestir(state)
+        return True
+
+    def oge_sil(self, state, key, widget):
+        state["items"] = [item for item in state["items"] if item["widget"] is not widget]
+        if key in state["names"]:
+            state["names"].remove(key)
+        widget.setParent(None)
+        widget.deleteLater()
+        self.chipleri_yerlestir(state)
+        self.ahp_tablolari_guncelle()
+
+    def chipleri_yerlestir(self, state):
+        chips_layout = state["chips_layout"]
+        while chips_layout.count():
+            chips_layout.takeAt(0)
+
+        for index, item in enumerate(state["items"]):
+            row = index // 3
+            col = index % 3
+            chips_layout.addWidget(item["widget"], row, col)
+
+    def bolumu_temizle(self, state):
+        for item in state["items"]:
+            item["widget"].setParent(None)
+            item["widget"].deleteLater()
+
+        state["items"].clear()
+        state["names"].clear()
+        state["input"].clear()
+        state["panel"].setVisible(False)
+        state["toggle"].setText("+")
+        self.chipleri_yerlestir(state)
+
+    def bolum_isimlerini_al(self, state):
+        return [item["name"] for item in state["items"]]
+
+    def saves_klasoru_hazirla(self):
+        project_src = Path(__file__).resolve().parents[2]
+        saves_dir = project_src / "data" / "saves"
+        saves_dir.mkdir(parents=True, exist_ok=True)
+        return saves_dir
+
+    def verileri_kaydet(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Konsept ve Kriterleri Kaydet",
+            str(self.saves_dir / "konsept_kriterler.json"),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        if not path.lower().endswith(".json"):
+            path = path + ".json"
+
+        payload = {
+            "konseptler": self.bolum_isimlerini_al(self.konsept_state),
+            "kriterler": self.bolum_isimlerini_al(self.kriter_state),
+        }
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(payload, file, ensure_ascii=False, indent=2)
+        except Exception as exc:
+            QMessageBox.critical(self, "Kaydetme Hatasi", f"Dosya kaydedilemedi.\n{exc}")
+
+    def verileri_yukle(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Konsept ve Kriterleri Yukle",
+            str(self.saves_dir),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                payload = json.load(file)
+        except Exception as exc:
+            QMessageBox.critical(self, "Yukleme Hatasi", f"Dosya okunamadi.\n{exc}")
+            return
+
+        konseptler = payload.get("konseptler", [])
+        kriterler = payload.get("kriterler", [])
+
+        if not isinstance(konseptler, list) or not isinstance(kriterler, list):
+            QMessageBox.warning(
+                self,
+                "Gecersiz JSON",
+                "JSON formati gecersiz. 'konseptler' ve 'kriterler' list olmalidir.",
+            )
+            return
+
+        self.bolumu_temizle(self.konsept_state)
+        self.bolumu_temizle(self.kriter_state)
+
+        for name in konseptler:
+            self.oge_ekle_by_name(self.konsept_state, str(name))
+
+        for name in kriterler:
+            self.oge_ekle_by_name(self.kriter_state, str(name))
+
+        self.ahp_tablolari_guncelle()
+
+    def ahp_sayfasi_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(12)
+
+        title = QLabel("AHP")
+        title.setObjectName("page_title")
+        subtitle = QLabel("Kriterlere gore konsept karsilastirma tablolari")
+        subtitle.setObjectName("page_subtitle")
+
+        scroll = QScrollArea()
+        scroll.setObjectName("ahp_scroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+
+        content = QWidget()
+        self.ahp_tables_layout = QVBoxLayout(content)
+        self.ahp_tables_layout.setContentsMargins(0, 0, 0, 0)
+        self.ahp_tables_layout.setSpacing(10)
+
+        scroll.setWidget(content)
+
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addWidget(scroll, 1)
+        return page
+
+    def ahp_tablolari_guncelle(self):
+        if self.ahp_tables_layout is None:
+            return
+
+        self.layout_temizle(self.ahp_tables_layout)
+
+        konseptler = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        kriterler = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+
+        if not kriterler or not konseptler:
+            info = QLabel("AHP tablolarini gormek icin en az 1 konsept ve 1 kriter ekleyin.")
+            info.setObjectName("ahp_info")
+            info.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.ahp_tables_layout.addStretch()
+            self.ahp_tables_layout.addWidget(info)
+            self.ahp_tables_layout.addStretch()
+            return
+
+        for kriter_adi in kriterler:
+            card = self.matrix_karti_olustur(
+                f"{kriter_adi} - Konsept x Konsept",
+                konseptler,
+                konseptler,
+            )
+            self.ahp_tables_layout.addWidget(card)
+
+        kriter_card = self.matrix_karti_olustur(
+            "Kriter x Kriter",
+            kriterler,
+            kriterler,
+        )
+        self.ahp_tables_layout.addWidget(kriter_card)
+        self.ahp_tables_layout.addStretch()
+
+    def layout_temizle(self, layout):
+        while layout.count():
+            item = layout.takeAt(0)
+            child_widget = item.widget()
+            child_layout = item.layout()
+
+            if child_widget is not None:
+                child_widget.setParent(None)
+                child_widget.deleteLater()
+            elif child_layout is not None:
+                self.layout_temizle(child_layout)
+
+    def matrix_karti_olustur(self, title_text, row_headers, col_headers):
+        card = QFrame()
+        card.setObjectName("matrix_card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(12, 12, 12, 12)
+        card_layout.setSpacing(8)
+
+        title = QLabel(title_text)
+        title.setObjectName("matrix_title")
+
+        table = QTableWidget(len(row_headers), len(col_headers))
+        table.setObjectName("matrix_table")
+        table.setHorizontalHeaderLabels(col_headers)
+        table.setVerticalHeaderLabels(row_headers)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        table.verticalHeader().setDefaultSectionSize(34)
+        table.horizontalHeader().setMinimumSectionSize(80)
+        table.setMinimumHeight(max(190, 56 + len(row_headers) * 36))
+
+        for i in range(min(len(row_headers), len(col_headers))):
+            diagonal_item = QTableWidgetItem("1")
+            diagonal_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setItem(i, i, diagonal_item)
+
+        card_layout.addWidget(title)
+        card_layout.addWidget(table)
+        return card
+
+    def baslik_sayfasi_olustur(self, title_text):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        title = QLabel(title_text)
+        title.setObjectName("page_title")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        layout.addStretch()
+        layout.addWidget(title)
+        layout.addStretch()
+        return page
+
+    def sayfa_degistir(self, index):
+        self.stacked_widget.setCurrentIndex(index)
+        for idx, button in enumerate(self.nav_buttons):
+            button.setChecked(idx == index)
+
+    def stilleri_uygula(self):
+        self.setStyleSheet(
+            """
+            QWidget {
+                background: #0f1115;
+                color: #e7e7e7;
+                font-size: 12px;
+                font-family: "Segoe UI";
+            }
+
+            #top_bar {
+                background: #0f1115;
+                border-bottom: 1px solid #1c1f26;
+            }
+
+            #nav_button {
+                min-width: 124px;
+                padding: 8px 14px;
+                background: #1b2440;
+                border: 1px solid #2a3558;
+                border-radius: 12px;
+                color: #e7e7e7;
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            #nav_button:hover {
+                background: #223057;
+            }
+
+            #nav_button:checked {
+                background: #2a375a;
+                border: 1px solid #3a4b7a;
+                color: #ffffff;
+            }
+
+            #page_stack {
+                background: #0f1115;
+            }
+
+            #page_title {
+                font-size: 34px;
+                font-weight: 700;
+                color: #ffffff;
+            }
+
+            #page_subtitle {
+                color: #b6bcc7;
+                font-size: 12px;
+            }
+
+            #home_card {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 14px;
+            }
+
+            #input_section {
+                background: #0f1115;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
+            }
+
+            #section_title {
+                font-size: 14px;
+                font-weight: 700;
+                color: #e7e7e7;
+            }
+
+            #toggle_button {
+                background: #1b2440;
+                border: 1px solid #2a3558;
+                border-radius: 8px;
+                font-size: 16px;
+                font-weight: 700;
+            }
+
+            #toggle_button:hover {
+                background: #223057;
+            }
+
+            #expand_panel {
+                background: #111521;
+                border: 1px solid #232a3a;
+                border-radius: 10px;
+            }
+
+            #name_input {
+                background: #111521;
+                border: 1px solid #232a3a;
+                border-radius: 10px;
+                padding: 7px 10px;
+                selection-background-color: #2a375a;
+            }
+
+            #add_button {
+                min-width: 82px;
+                background: #2a375a;
+                border: 1px solid #3a4b7a;
+                border-radius: 10px;
+                padding: 7px 12px;
+                font-weight: 600;
+            }
+
+            #add_button:hover {
+                background: #324373;
+            }
+
+            #item_chip {
+                background: #1b2440;
+                border: 1px solid #2a3558;
+                border-radius: 10px;
+            }
+
+            #ahp_info {
+                color: #9aa3b2;
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            #matrix_card {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
+            }
+
+            #matrix_title {
+                font-size: 13px;
+                font-weight: 700;
+                color: #e7e7e7;
+            }
+
+            #matrix_table {
+                background: #0b0d12;
+                border: 1px solid #1c1f26;
+                gridline-color: #1c1f26;
+                color: #e7e7e7;
+            }
+
+            #matrix_table QTableCornerButton::section {
+                background: #111521;
+                border: 1px solid #1c1f26;
+            }
+
+            #matrix_table QHeaderView::section {
+                background: #111521;
+                color: #e7e7e7;
+                border: 1px solid #1c1f26;
+                padding: 6px;
+                font-weight: 600;
+            }
+
+            #chip_label {
+                background: transparent;
+                color: #e7e7e7;
+                font-size: 12px;
+                font-weight: 600;
+            }
+
+            #chip_remove_button {
+                background: #2a375a;
+                border: 1px solid #3a4b7a;
+                border-radius: 9px;
+                color: #ffffff;
+                font-size: 10px;
+                font-weight: 700;
+                padding: 0px;
+            }
+
+            #chip_remove_button:hover {
+                background: #394f87;
+            }
+
+            #mini_action_button {
+                min-width: 58px;
+                max-width: 58px;
+                min-height: 26px;
+                max-height: 26px;
+                background: #1b2440;
+                border: 1px solid #2a3558;
+                border-radius: 10px;
+                padding: 0px;
+                font-weight: 600;
+                font-size: 11px;
+                color: #e7e7e7;
+            }
+
+            #mini_action_button:hover {
+                background: #223057;
+            }
+            """
+        )
