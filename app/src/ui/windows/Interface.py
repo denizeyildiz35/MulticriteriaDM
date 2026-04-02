@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -405,7 +406,7 @@ class GUI(QMainWindow):
 
     def ahp_sayfasi_olustur(self):
         page = QWidget()
-        layout = QHBoxLayout(page)
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(12)
 
@@ -423,7 +424,7 @@ class GUI(QMainWindow):
 
         side_panel = QFrame()
         side_panel.setObjectName("ahp_side_panel")
-        side_panel.setFixedWidth(320)
+        side_panel.setMinimumWidth(250)
         side_layout = QVBoxLayout(side_panel)
         side_layout.setContentsMargins(10, 10, 10, 10)
         side_layout.setSpacing(6)
@@ -467,8 +468,16 @@ class GUI(QMainWindow):
         side_layout.addWidget(self.ahp_load_button, 0, Qt.AlignmentFlag.AlignRight)
         side_layout.addWidget(self.ahp_save_button, 0, Qt.AlignmentFlag.AlignRight)
 
-        layout.addWidget(scroll, 1)
-        layout.addWidget(side_panel, 0)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("ahp_splitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(scroll)
+        splitter.addWidget(side_panel)
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([1000, 320])
+
+        layout.addWidget(splitter, 1)
         return page
 
     def side_table_olustur(self, headers, column_count):
@@ -1062,6 +1071,15 @@ class GUI(QMainWindow):
                 background: #141824;
                 border: 1px solid #1c2230;
                 border-radius: 12px;
+            }
+
+            #ahp_splitter::handle {
+                background: #1c2230;
+                width: 6px;
+            }
+
+            #ahp_splitter::handle:hover {
+                background: #2a3558;
             }
 
             #side_table_title {
