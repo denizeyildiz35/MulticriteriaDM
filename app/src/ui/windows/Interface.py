@@ -888,11 +888,25 @@ class GUI(QMainWindow):
             return None
 
         matrix = []
+        input_matrix = {}
         for row in range(len(concepts)):
             matrix_row = []
+            concept_name = concepts[row]
+            input_matrix[concept_name] = {}
             for col in range(len(criteria)):
-                matrix_row.append(self.topsis_sayiya_cevir(self.topsis_table.item(row, col)))
+                kriter_adi = criteria[col]
+                source_item = self.topsis_table.item(row, col)
+                input_matrix[concept_name][kriter_adi] = source_item.text().strip() if source_item else ""
+                matrix_row.append(self.topsis_sayiya_cevir(source_item))
             matrix.append(matrix_row)
+
+        weight_inputs = {}
+        normalized_weight_inputs = {}
+        for row, kriter_adi in enumerate(criteria):
+            weight_item = self.topsis_weights_table.item(row, 0)
+            normalized_item = self.topsis_weights_table.item(row, 1)
+            weight_inputs[kriter_adi] = weight_item.text().strip() if weight_item else ""
+            normalized_weight_inputs[kriter_adi] = normalized_item.text().strip() if normalized_item else ""
 
         weights = [self.topsis_sayiya_cevir(self.topsis_weights_table.item(row, 1)) for row in range(len(criteria))]
         weight_total = sum(weights)
@@ -985,6 +999,9 @@ class GUI(QMainWindow):
                 scores=closeness,
                 ranking=ranks,
                 details={
+                    "input_matrix": input_matrix,
+                    "weight_inputs": weight_inputs,
+                    "normalized_weight_inputs": normalized_weight_inputs,
                     "criterion_types": criterion_types,
                     "ideal_plus": ideal_plus,
                     "ideal_minus": ideal_minus,
@@ -2429,6 +2446,55 @@ class GUI(QMainWindow):
                     )
                 content_layout.addWidget(consistency_table)
 
+        elif method == "TOPSIS":
+            input_matrix = details.get("input_matrix", {}) if isinstance(details.get("input_matrix"), dict) else {}
+            criterion_types = (
+                details.get("criterion_types", {}) if isinstance(details.get("criterion_types"), dict) else {}
+            )
+            weight_inputs = details.get("weight_inputs", {}) if isinstance(details.get("weight_inputs"), dict) else {}
+            normalized_weight_inputs = (
+                details.get("normalized_weight_inputs", {})
+                if isinstance(details.get("normalized_weight_inputs"), dict)
+                else {}
+            )
+
+            if input_matrix:
+                content_layout.addWidget(QLabel("TOPSIS Giris Spreadsheet"))
+                row_labels = concepts + ["Kriter Tipi"]
+                matrix_table = self.sensitivity_table_olustur(len(row_labels), len(criteria), criteria, row_labels)
+                for r_idx, concept in enumerate(concepts):
+                    row_values = input_matrix.get(concept, {})
+                    if not isinstance(row_values, dict):
+                        continue
+                    for c_idx, kriter in enumerate(criteria):
+                        matrix_table.setItem(r_idx, c_idx, self.sensitivity_table_item(row_values.get(kriter, "")))
+                type_row = len(concepts)
+                for c_idx, kriter in enumerate(criteria):
+                    matrix_table.setItem(
+                        type_row,
+                        c_idx,
+                        self.sensitivity_table_item(criterion_types.get(kriter, "Profit")),
+                    )
+                content_layout.addWidget(matrix_table)
+
+            content_layout.addWidget(QLabel("TOPSIS Agirlik Spreadsheet"))
+            weights_sheet = self.sensitivity_table_olustur(
+                len(criteria),
+                3,
+                ["Agirlik", "Normalize Agirlik", "Kriter Tipi"],
+                criteria,
+            )
+            for row, kriter in enumerate(criteria):
+                weight_v = weight_inputs.get(kriter, "")
+                normalized_v = normalized_weight_inputs.get(
+                    kriter, weights[row] if row < len(weights) else ""
+                )
+                type_v = criterion_types.get(kriter, "Profit")
+                weights_sheet.setItem(row, 0, self.sensitivity_table_item(weight_v))
+                weights_sheet.setItem(row, 1, self.sensitivity_table_item(normalized_v))
+                weights_sheet.setItem(row, 2, self.sensitivity_table_item(type_v))
+            content_layout.addWidget(weights_sheet)
+
         elif method == "Screening":
             evaluations = details.get("evaluations", {})
             if isinstance(evaluations, dict) and evaluations:
@@ -2768,6 +2834,73 @@ class GUI(QMainWindow):
                             ws.cell(row=r, column=7, value="Evet" if result.get("ok") else "Hayir")
                             style_row(ws, r, 7, fill=calc_fill, font=normal_font)
                             r += 1
+
+                elif method == "TOPSIS":
+                    concepts_local = profile.get("concepts", [])
+                    criteria_local = profile.get("criteria", [])
+                    input_matrix = (
+                        details.get("input_matrix", {}) if isinstance(details.get("input_matrix"), dict) else {}
+                    )
+                    criterion_types = (
+                        details.get("criterion_types", {}) if isinstance(details.get("criterion_types"), dict) else {}
+                    )
+                    weight_inputs = (
+                        details.get("weight_inputs", {}) if isinstance(details.get("weight_inputs"), dict) else {}
+                    )
+                    normalized_weight_inputs = (
+                        details.get("normalized_weight_inputs", {})
+                        if isinstance(details.get("normalized_weight_inputs"), dict)
+                        else {}
+                    )
+
+                    if input_matrix:
+                        ws.cell(row=r, column=1, value="TOPSIS Giris Spreadsheet")
+                        style_row(ws, r, max(2, len(criteria_local) + 1), fill=title_fill, font=title_font, align=left_align)
+                        r += 1
+                        ws.cell(row=r, column=1, value="Konsept")
+                        for c_idx, kriter in enumerate(criteria_local, start=2):
+                            ws.cell(row=r, column=c_idx, value=kriter)
+                        style_row(ws, r, max(2, len(criteria_local) + 1), fill=header_fill, font=header_font)
+                        r += 1
+                        for concept in concepts_local:
+                            ws.cell(row=r, column=1, value=concept)
+                            row_values = input_matrix.get(concept, {})
+                            if isinstance(row_values, dict):
+                                for c_idx, kriter in enumerate(criteria_local, start=2):
+                                    ws.cell(row=r, column=c_idx, value=row_values.get(kriter, ""))
+                            style_row(ws, r, max(2, len(criteria_local) + 1), fill=input_fill, font=normal_font)
+                            r += 1
+
+                        ws.cell(row=r, column=1, value="Kriter Tipi")
+                        for c_idx, kriter in enumerate(criteria_local, start=2):
+                            ws.cell(row=r, column=c_idx, value=criterion_types.get(kriter, "Profit"))
+                        style_row(ws, r, max(2, len(criteria_local) + 1), fill=matrix_fill, font=normal_font)
+                        r += 2
+
+                    ws.cell(row=r, column=1, value="TOPSIS Agirlik Spreadsheet")
+                    style_row(ws, r, 4, fill=title_fill, font=title_font, align=left_align)
+                    r += 1
+                    ws.cell(row=r, column=1, value="Kriter")
+                    ws.cell(row=r, column=2, value="Agirlik")
+                    ws.cell(row=r, column=3, value="Normalize Agirlik")
+                    ws.cell(row=r, column=4, value="Kriter Tipi")
+                    style_row(ws, r, 4, fill=header_fill, font=header_font)
+                    r += 1
+                    weights_local = profile.get("weights", [])
+                    for row_idx, kriter in enumerate(criteria_local):
+                        ws.cell(row=r, column=1, value=kriter)
+                        ws.cell(row=r, column=2, value=weight_inputs.get(kriter, ""))
+                        ws.cell(
+                            row=r,
+                            column=3,
+                            value=normalized_weight_inputs.get(
+                                kriter,
+                                weights_local[row_idx] if row_idx < len(weights_local) else "",
+                            ),
+                        )
+                        ws.cell(row=r, column=4, value=criterion_types.get(kriter, "Profit"))
+                        style_row(ws, r, 4, fill=input_fill, font=normal_font)
+                        r += 1
 
                 elif method == "Screening":
                     concepts_local = profile.get("concepts", [])
