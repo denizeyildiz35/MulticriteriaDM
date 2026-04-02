@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QFileDialog,
     QGridLayout,
@@ -26,9 +27,22 @@ from PySide6.QtWidgets import (
 class GUI(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.concept_screening_static_rows = [
+            "Sum +'s",
+            "Sum 0's",
+            "Sum -'s",
+            "Net Score",
+            "Rank",
+            "Continue?",
+        ]
         self.nav_buttons = []
         self.konsept_state = None
         self.kriter_state = None
+        self.concept_screening_table = None
+        self.concept_screening_eval_combos = {}
+        self.concept_screening_continue_combos = {}
+        self.concept_screening_current_kriterler = []
+        self.concept_screening_current_konseptler = []
         self.ahp_tables_layout = None
         self.ahp_table_refs = {}
         self.ahp_table_sync_in_progress = False
@@ -70,15 +84,22 @@ class GUI(QMainWindow):
     def sayfalari_olustur(self, top_bar_layout):
         self.stacked_widget.addWidget(self.ana_sayfa_olustur())
         self.stacked_widget.addWidget(self.ahp_sayfasi_olustur())
+        self.stacked_widget.addWidget(self.bos_sayfa_olustur())
+        self.stacked_widget.addWidget(self.concept_screening_sayfasi_olustur())
+        self.stacked_widget.addWidget(self.bos_sayfa_olustur())
 
         self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
         self.nav_buttons.append(self.menu_butonu_olustur("AHP", 1))
+        self.nav_buttons.append(self.menu_butonu_olustur("TOPSIS", 2))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 3))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 4))
 
         for button in self.nav_buttons:
             top_bar_layout.addWidget(button)
 
         top_bar_layout.addStretch()
         self.ahp_tablolari_guncelle()
+        self.concept_screening_tablosu_guncelle()
 
     def menu_butonu_olustur(self, text, index):
         button = QPushButton(text)
@@ -221,6 +242,7 @@ class GUI(QMainWindow):
             state["panel"].setVisible(False)
             state["toggle"].setText("+")
             self.ahp_tablolari_guncelle()
+            self.concept_screening_tablosu_guncelle()
 
     def oge_ekle_by_name(self, state, text):
         text = text.strip()
@@ -265,6 +287,7 @@ class GUI(QMainWindow):
         widget.deleteLater()
         self.chipleri_yerlestir(state)
         self.ahp_tablolari_guncelle()
+        self.concept_screening_tablosu_guncelle()
 
     def chipleri_yerlestir(self, state):
         chips_layout = state["chips_layout"]
@@ -349,6 +372,7 @@ class GUI(QMainWindow):
             self.oge_ekle_by_name(self.kriter_state, str(name))
 
         self.ahp_tablolari_guncelle()
+        self.concept_screening_tablosu_guncelle()
 
     def verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -916,6 +940,148 @@ class GUI(QMainWindow):
 
         return f"{value:.6f}".rstrip("0").rstrip(".")
 
+    def concept_screening_sayfasi_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(10)
+
+        self.concept_screening_table = QTableWidget(0, 0)
+        self.concept_screening_table.setObjectName("concept_screening_table")
+        self.concept_screening_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.concept_screening_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        self.concept_screening_table.verticalHeader().setDefaultSectionSize(34)
+        self.concept_screening_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.concept_screening_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.concept_screening_table.setMinimumHeight(450)
+
+        layout.addWidget(self.concept_screening_table, 1)
+        return page
+
+    def concept_screening_tablosu_guncelle(self):
+        if self.concept_screening_table is None:
+            return
+
+        concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        criteria = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+
+        old_eval_values = {}
+        for (kriter_adi, konsept_adi), combo in self.concept_screening_eval_combos.items():
+            old_eval_values[(kriter_adi, konsept_adi)] = combo.currentText()
+
+        old_continue_values = {}
+        for konsept_adi, combo in self.concept_screening_continue_combos.items():
+            old_continue_values[konsept_adi] = combo.currentText()
+
+        self.concept_screening_eval_combos = {}
+        self.concept_screening_continue_combos = {}
+        self.concept_screening_current_kriterler = criteria
+        self.concept_screening_current_konseptler = concepts
+
+        table = self.concept_screening_table
+        table.clear()
+
+        if not concepts or not criteria:
+            table.setRowCount(0)
+            table.setColumnCount(0)
+            return
+
+        row_labels = criteria + self.concept_screening_static_rows
+        criteria_count = len(criteria)
+        row_count = len(row_labels)
+        col_count = len(concepts)
+
+        table.setRowCount(row_count)
+        table.setColumnCount(col_count)
+        table.setVerticalHeaderLabels(row_labels)
+        table.setHorizontalHeaderLabels(concepts)
+
+        continue_row = criteria_count + 5
+
+        for row, kriter_adi in enumerate(criteria):
+            for col, konsept_adi in enumerate(concepts):
+                combo = QComboBox()
+                combo.setObjectName("concept_screening_combo")
+                combo.addItems(["+", "0", "-"])
+                combo.setCurrentText(old_eval_values.get((kriter_adi, konsept_adi), "0"))
+                combo.currentTextChanged.connect(self.concept_screening_hesapla)
+                table.setCellWidget(row, col, combo)
+                self.concept_screening_eval_combos[(kriter_adi, konsept_adi)] = combo
+
+        for col, konsept_adi in enumerate(concepts):
+            continue_combo = QComboBox()
+            continue_combo.setObjectName("concept_screening_continue_combo")
+            continue_combo.addItems(["Yes", "No", "Combine", "Revise"])
+            continue_combo.setCurrentText(old_continue_values.get(konsept_adi, "Yes"))
+            table.setCellWidget(continue_row, col, continue_combo)
+            self.concept_screening_continue_combos[konsept_adi] = continue_combo
+
+        for row in range(criteria_count, continue_row):
+            for col in range(col_count):
+                self.concept_screening_set_readonly_item(row, col, "0")
+
+        self.concept_screening_hesapla()
+
+    def concept_screening_set_readonly_item(self, row, col, text):
+        if self.concept_screening_table is None:
+            return
+
+        item = self.concept_screening_table.item(row, col)
+        if item is None:
+            item = QTableWidgetItem()
+            self.concept_screening_table.setItem(row, col, item)
+
+        item.setText(text)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+
+    def concept_screening_hesapla(self):
+        if self.concept_screening_table is None:
+            return
+
+        concepts = self.concept_screening_current_konseptler
+        criteria = self.concept_screening_current_kriterler
+        if not concepts or not criteria:
+            return
+
+        criteria_count = len(criteria)
+        sum_plus_row = criteria_count
+        sum_zero_row = criteria_count + 1
+        sum_minus_row = criteria_count + 2
+        net_score_row = criteria_count + 3
+        rank_row = criteria_count + 4
+
+        net_scores = []
+        for col, konsept_adi in enumerate(concepts):
+            plus_count = 0
+            zero_count = 0
+            minus_count = 0
+
+            for kriter_adi in criteria:
+                combo = self.concept_screening_eval_combos.get((kriter_adi, konsept_adi))
+                if combo is None:
+                    continue
+                value = combo.currentText()
+                if value == "+":
+                    plus_count += 1
+                elif value == "0":
+                    zero_count += 1
+                elif value == "-":
+                    minus_count += 1
+
+            net_score = plus_count - minus_count
+            net_scores.append(net_score)
+
+            self.concept_screening_set_readonly_item(sum_plus_row, col, str(plus_count))
+            self.concept_screening_set_readonly_item(sum_zero_row, col, str(zero_count))
+            self.concept_screening_set_readonly_item(sum_minus_row, col, str(minus_count))
+            self.concept_screening_set_readonly_item(net_score_row, col, str(net_score))
+
+        unique_scores = sorted(set(net_scores), reverse=True)
+        rank_map = {score: index + 1 for index, score in enumerate(unique_scores)}
+        for col, score in enumerate(net_scores):
+            self.concept_screening_set_readonly_item(rank_row, col, str(rank_map[score]))
+
     def baslik_sayfasi_olustur(self, title_text):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -930,10 +1096,19 @@ class GUI(QMainWindow):
         layout.addStretch()
         return page
 
+    def bos_sayfa_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addStretch()
+        return page
+
     def sayfa_degistir(self, index):
         self.stacked_widget.setCurrentIndex(index)
         for idx, button in enumerate(self.nav_buttons):
             button.setChecked(idx == index)
+        if index == 3:
+            self.concept_screening_tablosu_guncelle()
 
     def stilleri_uygula(self):
         self.setStyleSheet(
@@ -1141,6 +1316,40 @@ class GUI(QMainWindow):
                 border: 1px solid #1c1f26;
                 padding: 6px;
                 font-weight: 600;
+            }
+
+            #concept_screening_table {
+                background: #0b0d12;
+                border: 1px solid #1c1f26;
+                gridline-color: #1c1f26;
+                color: #e7e7e7;
+            }
+
+            #concept_screening_table QHeaderView::section {
+                background: #111521;
+                color: #e7e7e7;
+                border: 1px solid #1c1f26;
+                padding: 6px;
+                font-weight: 600;
+            }
+
+            #concept_screening_table QTableCornerButton::section {
+                background: #111521;
+                border: 1px solid #1c1f26;
+            }
+
+            #concept_screening_combo,
+            #concept_screening_continue_combo {
+                background: #111521;
+                border: 1px solid #232a3a;
+                border-radius: 8px;
+                padding: 4px 8px;
+                color: #e7e7e7;
+            }
+
+            #concept_screening_combo:hover,
+            #concept_screening_continue_combo:hover {
+                border: 1px solid #3a4b7a;
             }
 
             #chip_label {
