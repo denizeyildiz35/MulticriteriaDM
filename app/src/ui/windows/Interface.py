@@ -69,7 +69,12 @@ class GUI(QMainWindow):
         self.sensitivity_column_profile_ids = {}
         self.sensitivity_toolbox = None
         self.structure_signature = (tuple(), tuple())
-        self.anasayfa_saves_dir, self.ahp_saves_dir, self.all_saves_dir = self.saves_klasorlerini_hazirla()
+        (
+            self.anasayfa_saves_dir,
+            self.ahp_saves_dir,
+            self.all_saves_dir,
+            self.sensitivity_profiles_dir,
+        ) = self.saves_klasorlerini_hazirla()
         self.ri_values = self.ri_tablosunu_yukle()
 
         self.setWindowTitle("Multicriteria Decision Support")
@@ -366,13 +371,15 @@ class GUI(QMainWindow):
     def saves_klasorlerini_hazirla(self):
         project_src = Path(__file__).resolve().parents[2]
         base_saves_dir = project_src / "data" / "saves"
+        sensitivity_profiles_dir = project_src / "data" / "sens_profiles"
         anasayfa_dir = base_saves_dir / "anasayfa"
         ahp_dir = base_saves_dir / "ahp"
         all_dir = base_saves_dir / "all"
         anasayfa_dir.mkdir(parents=True, exist_ok=True)
         ahp_dir.mkdir(parents=True, exist_ok=True)
         all_dir.mkdir(parents=True, exist_ok=True)
-        return anasayfa_dir, ahp_dir, all_dir
+        sensitivity_profiles_dir.mkdir(parents=True, exist_ok=True)
+        return anasayfa_dir, ahp_dir, all_dir, sensitivity_profiles_dir
 
     def ri_tablosunu_yukle(self):
         ri_path = Path(__file__).resolve().parents[2] / "data" / "AHP_RI.json"
@@ -543,9 +550,14 @@ class GUI(QMainWindow):
         self.ahp_save_button.setObjectName("mini_action_button")
         self.ahp_save_button.clicked.connect(self.ahp_verileri_kaydet)
 
-        side_layout.addWidget(self.ahp_run_button, 0, Qt.AlignmentFlag.AlignRight)
-        side_layout.addWidget(self.ahp_load_button, 0, Qt.AlignmentFlag.AlignRight)
-        side_layout.addWidget(self.ahp_save_button, 0, Qt.AlignmentFlag.AlignRight)
+        ahp_action_row = QHBoxLayout()
+        ahp_action_row.setContentsMargins(0, 0, 0, 0)
+        ahp_action_row.setSpacing(6)
+        ahp_action_row.addStretch()
+        ahp_action_row.addWidget(self.ahp_run_button)
+        ahp_action_row.addWidget(self.ahp_load_button)
+        ahp_action_row.addWidget(self.ahp_save_button)
+        side_layout.addLayout(ahp_action_row)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setObjectName("ahp_splitter")
@@ -1233,31 +1245,14 @@ class GUI(QMainWindow):
 
     def concept_scoring_sayfasi_olustur(self):
         page = QWidget()
-        layout = QHBoxLayout(page)
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setObjectName("concept_scoring_splitter")
-        splitter.setChildrenCollapsible(False)
-
-        side_panel = QFrame()
-        side_panel.setObjectName("concept_scoring_side_panel")
-        side_panel.setMinimumWidth(200)
-        side_panel.setMaximumWidth(250)
-        side_layout = QVBoxLayout(side_panel)
-        side_layout.setContentsMargins(10, 10, 10, 10)
-        side_layout.setSpacing(8)
 
         self.concept_scoring_pull_button = QPushButton("AHP'den Agirliklari Cek")
         self.concept_scoring_pull_button.setObjectName("concept_scoring_pull_button")
         self.concept_scoring_pull_button.clicked.connect(self.concept_scoring_ahpden_agirliklari_cek)
         self.concept_scoring_pull_button.setMinimumHeight(34)
-
-        right_container = QWidget()
-        right_layout = QVBoxLayout(right_container)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(8)
 
         self.concept_scoring_table = QTableWidget(0, 0)
         self.concept_scoring_table.setObjectName("concept_scoring_table")
@@ -1276,25 +1271,15 @@ class GUI(QMainWindow):
         self.concept_scoring_run_button.setObjectName("run_action_button")
         self.concept_scoring_run_button.clicked.connect(self.concept_scoring_calistir_ve_profil_kaydet)
 
-        side_layout.addWidget(self.concept_scoring_pull_button)
-        side_layout.addStretch()
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(6)
+        action_row.addStretch()
+        action_row.addWidget(self.concept_scoring_pull_button)
+        action_row.addWidget(self.concept_scoring_run_button)
 
-        right_action_row = QHBoxLayout()
-        right_action_row.setContentsMargins(0, 0, 0, 0)
-        right_action_row.setSpacing(6)
-        right_action_row.addStretch()
-        right_action_row.addWidget(self.concept_scoring_run_button)
-
-        right_layout.addWidget(self.concept_scoring_table, 1)
-        right_layout.addLayout(right_action_row)
-
-        splitter.addWidget(side_panel)
-        splitter.addWidget(right_container)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 5)
-        splitter.setSizes([230, 1080])
-
-        layout.addWidget(splitter, 1)
+        layout.addWidget(self.concept_scoring_table, 1)
+        layout.addLayout(action_row)
         return page
 
     def concept_scoring_tablosu_guncelle(self):
@@ -1587,27 +1572,18 @@ class GUI(QMainWindow):
 
     def duyarlilik_analizi_sayfasi_olustur(self):
         page = QWidget()
-        layout = QHBoxLayout(page)
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setObjectName("sensitivity_splitter")
-        splitter.setChildrenCollapsible(False)
-
-        left_panel = QFrame()
-        left_panel.setObjectName("sensitivity_side_panel")
-        left_panel.setMinimumWidth(220)
-        left_panel.setMaximumWidth(260)
-        left_layout = QVBoxLayout(left_panel)
-        left_layout.setContentsMargins(10, 10, 10, 10)
-        left_layout.setSpacing(8)
+        self.sensitivity_toolbox = QToolBox()
+        self.sensitivity_toolbox.setObjectName("sensitivity_toolbox")
 
         self.sensitivity_export_button = QPushButton("Excel'e Aktar")
         self.sensitivity_export_button.setObjectName("concept_scoring_pull_button")
         self.sensitivity_export_button.clicked.connect(self.sensitivity_excel_aktar)
 
-        self.sensitivity_clear_button = QPushButton("Tumunu Sifirla")
+        self.sensitivity_clear_button = QPushButton("Sifirla")
         self.sensitivity_clear_button.setObjectName("mini_action_button")
         self.sensitivity_clear_button.clicked.connect(self.tum_profilleri_sifirla_onayli)
 
@@ -1618,20 +1594,6 @@ class GUI(QMainWindow):
         self.all_save_button = QPushButton("Kaydet")
         self.all_save_button.setObjectName("mini_action_button")
         self.all_save_button.clicked.connect(self.tum_verileri_kaydet)
-
-        left_layout.addWidget(self.sensitivity_export_button)
-        left_layout.addWidget(self.sensitivity_clear_button)
-        left_layout.addStretch()
-        left_layout.addWidget(self.all_load_button)
-        left_layout.addWidget(self.all_save_button)
-
-        right_container = QWidget()
-        right_layout = QVBoxLayout(right_container)
-        right_layout.setContentsMargins(0, 0, 0, 0)
-        right_layout.setSpacing(8)
-
-        self.sensitivity_toolbox = QToolBox()
-        self.sensitivity_toolbox.setObjectName("sensitivity_toolbox")
 
         self.sensitivity_tables = {}
         self.sensitivity_column_profile_ids = {}
@@ -1672,15 +1634,20 @@ class GUI(QMainWindow):
             self.sensitivity_toolbox.addItem(group, method)
             self.sensitivity_tables[method] = table
             self.sensitivity_column_profile_ids[method] = []
-        right_layout.addWidget(self.sensitivity_toolbox)
+        layout.addWidget(self.sensitivity_toolbox, 1)
 
-        splitter.addWidget(left_panel)
-        splitter.addWidget(right_container)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 5)
-        splitter.setSizes([240, 1050])
+        bottom_panel = QFrame()
+        bottom_panel.setObjectName("sensitivity_bottom_panel")
+        bottom_layout = QHBoxLayout(bottom_panel)
+        bottom_layout.setContentsMargins(10, 10, 10, 10)
+        bottom_layout.setSpacing(8)
+        bottom_layout.addWidget(self.sensitivity_export_button)
+        bottom_layout.addWidget(self.sensitivity_clear_button)
+        bottom_layout.addStretch()
+        bottom_layout.addWidget(self.all_load_button)
+        bottom_layout.addWidget(self.all_save_button)
 
-        layout.addWidget(splitter, 1)
+        layout.addWidget(bottom_panel, 0)
 
         return page
 
@@ -1856,7 +1823,7 @@ class GUI(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Profilleri Excel'e Aktar",
-            str(self.all_saves_dir / "sensitivity_profiles.xlsx"),
+            str(self.sensitivity_profiles_dir / "sensitivity_profiles.xlsx"),
             "Excel Files (*.xlsx)",
         )
         if not path:
@@ -2498,16 +2465,7 @@ class GUI(QMainWindow):
                 border: 1px solid #3a4b7a;
             }
 
-            #sensitivity_splitter::handle {
-                background: #1c2230;
-                width: 6px;
-            }
-
-            #sensitivity_splitter::handle:hover {
-                background: #2a3558;
-            }
-
-            #sensitivity_side_panel {
+            #sensitivity_bottom_panel {
                 background: #141824;
                 border: 1px solid #1c2230;
                 border-radius: 12px;
@@ -2532,6 +2490,24 @@ class GUI(QMainWindow):
                 border: 1px solid #1c1f26;
                 padding: 4px;
                 font-weight: 600;
+            }
+
+            #matrix_table,
+            #side_table,
+            #concept_screening_table,
+            #concept_scoring_table,
+            #sensitivity_table {
+                selection-background-color: #1b2440;
+                selection-color: #e7e7e7;
+            }
+
+            #matrix_table::item:selected,
+            #side_table::item:selected,
+            #concept_screening_table::item:selected,
+            #concept_scoring_table::item:selected,
+            #sensitivity_table::item:selected {
+                background: #1b2440;
+                color: #e7e7e7;
             }
 
             #chip_label {
