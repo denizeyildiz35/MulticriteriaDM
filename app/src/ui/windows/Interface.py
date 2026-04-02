@@ -2050,6 +2050,8 @@ class GUI(QMainWindow):
 
         try:
             from openpyxl import Workbook
+            from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+            from openpyxl.utils import get_column_letter
         except Exception as exc:
             QMessageBox.critical(self, "openpyxl Hatasi", f"openpyxl yuklenemedi.\n{exc}")
             return
@@ -2061,7 +2063,51 @@ class GUI(QMainWindow):
         default_sheet = wb.active
         wb.remove(default_sheet)
 
+        thin_side = Side(style="thin", color="D0D7DE")
+        thin_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
+        center_align = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        left_align = Alignment(horizontal="left", vertical="center", wrap_text=True)
+
+        title_fill = PatternFill(fill_type="solid", fgColor="1F4E78")
+        header_fill = PatternFill(fill_type="solid", fgColor="2F75B5")
+        matrix_fill = PatternFill(fill_type="solid", fgColor="EAF2FF")
+        calc_fill = PatternFill(fill_type="solid", fgColor="EAF7EA")
+        input_fill = PatternFill(fill_type="solid", fgColor="FFF9E6")
+
+        title_font = Font(color="FFFFFF", bold=True)
+        header_font = Font(color="FFFFFF", bold=True)
+        normal_font = Font(color="0F172A")
+        bold_font = Font(color="0F172A", bold=True)
+
+        def style_range(ws, row_start, col_start, row_end, col_end, fill=None, font=None, align=center_align):
+            if row_start > row_end or col_start > col_end:
+                return
+            for rr in range(row_start, row_end + 1):
+                for cc in range(col_start, col_end + 1):
+                    cell = ws.cell(row=rr, column=cc)
+                    cell.border = thin_border
+                    cell.alignment = align
+                    if fill is not None:
+                        cell.fill = fill
+                    if font is not None:
+                        cell.font = font
+
+        def style_row(ws, row_idx, col_end, fill=None, font=None, align=center_align):
+            style_range(ws, row_idx, 1, row_idx, max(col_end, 1), fill=fill, font=font, align=align)
+
+        def autosize_sheet(ws, min_width=10, max_width=40):
+            for col_idx in range(1, ws.max_column + 1):
+                col_letter = get_column_letter(col_idx)
+                max_len = 0
+                for row_idx in range(1, ws.max_row + 1):
+                    value = ws.cell(row=row_idx, column=col_idx).value
+                    if value is None:
+                        continue
+                    max_len = max(max_len, len(str(value)))
+                ws.column_dimensions[col_letter].width = max(min_width, min(max_width, max_len + 2))
+
         summary = wb.create_sheet("Ozet")
+        summary.sheet_properties.tabColor = "1F4E78"
         concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
         summary.cell(row=1, column=1, value="Konsept")
         col = 2
@@ -2069,6 +2115,7 @@ class GUI(QMainWindow):
             for profile in profiles_by_method[method]:
                 summary.cell(row=1, column=col, value=f"{method} | {profile.get('name', 'Profil')}")
                 col += 1
+        style_row(summary, 1, max(1, col - 1), fill=header_fill, font=header_font)
         for row, concept in enumerate(concepts, start=2):
             summary.cell(row=row, column=1, value=concept)
             col = 2
@@ -2082,23 +2129,31 @@ class GUI(QMainWindow):
                             rank = ranks[idx]
                     summary.cell(row=row, column=col, value=rank)
                     col += 1
+            style_row(summary, row, max(1, col - 1), fill=matrix_fill, font=normal_font)
+        summary.freeze_panes = "B2"
 
         def write_basic_tables(ws, row_start, profile):
             r = row_start
-            ws.cell(row=r, column=1, value=f"{profile.get('name', 'Profil')} ({profile.get('timestamp', '')})")
+            profile_title = f"{profile.get('name', 'Profil')} ({profile.get('timestamp', '')})"
+            ws.cell(row=r, column=1, value=profile_title)
+            ws.merge_cells(start_row=r, start_column=1, end_row=r, end_column=7)
+            style_row(ws, r, 7, fill=title_fill, font=title_font, align=left_align)
             r += 1
             ws.cell(row=r, column=1, value="Kriter")
             ws.cell(row=r, column=2, value="Agirlik")
+            style_row(ws, r, 2, fill=header_fill, font=header_font)
             r += 1
             criteria = profile.get("criteria", [])
             weights = profile.get("weights", [])
             for i, kriter in enumerate(criteria):
                 ws.cell(row=r, column=1, value=kriter)
                 ws.cell(row=r, column=2, value=weights[i] if i < len(weights) else "")
+                style_row(ws, r, 2, fill=input_fill, font=normal_font)
                 r += 1
             ws.cell(row=r, column=1, value="Konsept")
             ws.cell(row=r, column=2, value="Skor")
             ws.cell(row=r, column=3, value="Rank")
+            style_row(ws, r, 3, fill=header_fill, font=header_font)
             r += 1
             concepts_local = profile.get("concepts", [])
             scores_local = profile.get("scores", [])
@@ -2107,6 +2162,7 @@ class GUI(QMainWindow):
                 ws.cell(row=r, column=1, value=concept)
                 ws.cell(row=r, column=2, value=scores_local[i] if i < len(scores_local) else "")
                 ws.cell(row=r, column=3, value=ranks_local[i] if i < len(ranks_local) else "")
+                style_row(ws, r, 3, fill=calc_fill, font=normal_font)
                 r += 1
             return r + 1
 
@@ -2115,6 +2171,7 @@ class GUI(QMainWindow):
             if not profiles:
                 return
             ws = wb.create_sheet(sheet_name)
+            ws.sheet_properties.tabColor = "2F75B5"
             r = 1
             for profile in profiles:
                 r = write_basic_tables(ws, r, profile)
@@ -2124,6 +2181,7 @@ class GUI(QMainWindow):
                     input_matrices = details.get("input_matrices", {})
                     if isinstance(input_matrices, dict) and input_matrices:
                         ws.cell(row=r, column=1, value="AHP Giris Matrisleri")
+                        style_row(ws, r, 7, fill=title_fill, font=title_font, align=left_align)
                         r += 1
                         for matrix_key, matrix_rows in input_matrices.items():
                             if matrix_key == "criteria":
@@ -2138,10 +2196,12 @@ class GUI(QMainWindow):
                                 headers = []
 
                             ws.cell(row=r, column=1, value=matrix_title)
+                            style_row(ws, r, max(2, len(headers) + 1), fill=header_fill, font=header_font, align=left_align)
                             r += 1
                             ws.cell(row=r, column=1, value="")
                             for c_idx, header in enumerate(headers, start=2):
                                 ws.cell(row=r, column=c_idx, value=header)
+                            style_row(ws, r, max(2, len(headers) + 1), fill=header_fill, font=header_font)
                             r += 1
                             if isinstance(matrix_rows, list):
                                 for row_idx, row_values in enumerate(matrix_rows):
@@ -2150,12 +2210,14 @@ class GUI(QMainWindow):
                                     if isinstance(row_values, list):
                                         for c_idx, value in enumerate(row_values, start=2):
                                             ws.cell(row=r, column=c_idx, value=value)
+                                    style_row(ws, r, max(2, len(headers) + 1), fill=matrix_fill, font=normal_font)
                                     r += 1
                             r += 1
 
                     consistency = details.get("consistency", {})
                     if isinstance(consistency, dict) and consistency:
                         ws.cell(row=r, column=1, value="Tutarlilik")
+                        style_row(ws, r, 7, fill=title_fill, font=title_font, align=left_align)
                         r += 1
                         ws.cell(row=r, column=1, value="Matris")
                         ws.cell(row=r, column=2, value="n")
@@ -2164,6 +2226,7 @@ class GUI(QMainWindow):
                         ws.cell(row=r, column=5, value="RI")
                         ws.cell(row=r, column=6, value="CR")
                         ws.cell(row=r, column=7, value="OK")
+                        style_row(ws, r, 7, fill=header_fill, font=header_font)
                         r += 1
                         for matrix_name, result in consistency.items():
                             result = result if isinstance(result, dict) else {}
@@ -2174,6 +2237,7 @@ class GUI(QMainWindow):
                             ws.cell(row=r, column=5, value=result.get("ri", ""))
                             ws.cell(row=r, column=6, value=result.get("cr", ""))
                             ws.cell(row=r, column=7, value="Evet" if result.get("ok") else "Hayir")
+                            style_row(ws, r, 7, fill=calc_fill, font=normal_font)
                             r += 1
 
                 elif method == "Screening":
@@ -2189,10 +2253,12 @@ class GUI(QMainWindow):
 
                     if isinstance(evaluations, dict) and evaluations:
                         ws.cell(row=r, column=1, value="Screening Giris Spreadsheet")
+                        style_row(ws, r, max(2, len(concepts_local) + 1), fill=title_fill, font=title_font, align=left_align)
                         r += 1
                         ws.cell(row=r, column=1, value="Kriter")
                         for c_idx, concept in enumerate(concepts_local, start=2):
                             ws.cell(row=r, column=c_idx, value=concept)
+                        style_row(ws, r, max(2, len(concepts_local) + 1), fill=header_fill, font=header_font)
                         r += 1
                         for kriter in criteria_local:
                             ws.cell(row=r, column=1, value=kriter)
@@ -2200,14 +2266,17 @@ class GUI(QMainWindow):
                             if isinstance(row_values, dict):
                                 for c_idx, concept in enumerate(concepts_local, start=2):
                                     ws.cell(row=r, column=c_idx, value=row_values.get(concept, ""))
+                            style_row(ws, r, max(2, len(concepts_local) + 1), fill=input_fill, font=normal_font)
                             r += 1
                         r += 1
 
                     ws.cell(row=r, column=1, value="Screening Spreadsheet")
+                    style_row(ws, r, max(2, len(concepts_local) + 1), fill=title_fill, font=title_font, align=left_align)
                     r += 1
                     ws.cell(row=r, column=1, value="Metric")
                     for c_idx, concept in enumerate(concepts_local, start=2):
                         ws.cell(row=r, column=c_idx, value=concept)
+                    style_row(ws, r, max(2, len(concepts_local) + 1), fill=header_fill, font=header_font)
                     r += 1
 
                     metric_rows = [
@@ -2222,11 +2291,13 @@ class GUI(QMainWindow):
                         for c_idx in range(len(concepts_local)):
                             value = values[c_idx] if c_idx < len(values) else ""
                             ws.cell(row=r, column=2 + c_idx, value=value)
+                        style_row(ws, r, max(2, len(concepts_local) + 1), fill=calc_fill, font=normal_font)
                         r += 1
 
                     ws.cell(row=r, column=1, value="Continue?")
                     for c_idx, concept in enumerate(concepts_local):
                         ws.cell(row=r, column=2 + c_idx, value=continue_map.get(concept, ""))
+                    style_row(ws, r, max(2, len(concepts_local) + 1), fill=input_fill, font=normal_font)
                     r += 1
 
                 elif method == "Scoring":
@@ -2248,6 +2319,7 @@ class GUI(QMainWindow):
                     continue_map = details.get("continue", {}) if isinstance(details.get("continue"), dict) else {}
 
                     ws.cell(row=r, column=1, value="Scoring Spreadsheet")
+                    style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=title_fill, font=title_font, align=left_align)
                     r += 1
                     ws.cell(row=r, column=1, value="Kriter")
                     ws.cell(row=r, column=2, value="Weight")
@@ -2256,6 +2328,7 @@ class GUI(QMainWindow):
                         ws.cell(row=r, column=c, value=f"{concept} - Rating")
                         ws.cell(row=r, column=c + 1, value=f"{concept} - Weighted Score")
                         c += 2
+                    style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=header_fill, font=header_font)
                     r += 1
 
                     for row_idx, kriter in enumerate(criteria_local):
@@ -2279,6 +2352,7 @@ class GUI(QMainWindow):
                             ws.cell(row=r, column=c, value=rating_v)
                             ws.cell(row=r, column=c + 1, value=weighted_v)
                             c += 2
+                        style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=matrix_fill, font=normal_font)
                         r += 1
 
                     ws.cell(row=r, column=1, value="Total Score")
@@ -2287,6 +2361,7 @@ class GUI(QMainWindow):
                         ws.cell(row=r, column=c, value="")
                         ws.cell(row=r, column=c + 1, value=totals[c_idx] if c_idx < len(totals) else "")
                         c += 2
+                    style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=calc_fill, font=bold_font)
                     r += 1
 
                     ws.cell(row=r, column=1, value="Rank")
@@ -2295,6 +2370,7 @@ class GUI(QMainWindow):
                         ws.cell(row=r, column=c, value="")
                         ws.cell(row=r, column=c + 1, value=rank_values[c_idx] if c_idx < len(rank_values) else "")
                         c += 2
+                    style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=calc_fill, font=bold_font)
                     r += 1
 
                     ws.cell(row=r, column=1, value="Continue?")
@@ -2303,17 +2379,21 @@ class GUI(QMainWindow):
                         ws.cell(row=r, column=c, value=continue_map.get(concept, ""))
                         ws.cell(row=r, column=c + 1, value="")
                         c += 2
+                    style_row(ws, r, max(2, 2 + len(concepts_local) * 2), fill=input_fill, font=normal_font)
                     r += 1
 
                 elif details:
                     ws.cell(row=r, column=1, value="Detaylar")
+                    style_row(ws, r, 2, fill=title_fill, font=title_font, align=left_align)
                     r += 1
                     ws.cell(row=r, column=1, value="Alan")
                     ws.cell(row=r, column=2, value="Deger")
+                    style_row(ws, r, 2, fill=header_fill, font=header_font)
                     r += 1
                     for key, value in details.items():
                         ws.cell(row=r, column=1, value=key)
                         ws.cell(row=r, column=2, value=str(value))
+                        style_row(ws, r, 2, fill=matrix_fill, font=normal_font)
                         r += 1
 
                 r += 2
@@ -2322,6 +2402,9 @@ class GUI(QMainWindow):
         create_detail_sheet("TOPSIS Detay", "TOPSIS")
         create_detail_sheet("Screening Detay", "Screening")
         create_detail_sheet("Scoring Detay", "Scoring")
+
+        for ws in wb.worksheets:
+            autosize_sheet(ws)
 
         try:
             wb.save(path)
