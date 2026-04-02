@@ -29,8 +29,9 @@ class GUI(QMainWindow):
         self.konsept_state = None
         self.kriter_state = None
         self.ahp_tables_layout = None
+        self.ahp_table_refs = {}
         self.ahp_table_sync_in_progress = False
-        self.saves_dir = self.saves_klasoru_hazirla()
+        self.anasayfa_saves_dir, self.ahp_saves_dir = self.saves_klasorlerini_hazirla()
 
         self.setWindowTitle("Multicriteria Decision Support")
         self.setMinimumSize(980, 640)
@@ -285,17 +286,32 @@ class GUI(QMainWindow):
     def bolum_isimlerini_al(self, state):
         return [item["name"] for item in state["items"]]
 
-    def saves_klasoru_hazirla(self):
+    def saves_klasorlerini_hazirla(self):
         project_src = Path(__file__).resolve().parents[2]
-        saves_dir = project_src / "data" / "saves"
-        saves_dir.mkdir(parents=True, exist_ok=True)
-        return saves_dir
+        base_saves_dir = project_src / "data" / "saves"
+        anasayfa_dir = base_saves_dir / "anasayfa"
+        ahp_dir = base_saves_dir / "ahp"
+        anasayfa_dir.mkdir(parents=True, exist_ok=True)
+        ahp_dir.mkdir(parents=True, exist_ok=True)
+        return anasayfa_dir, ahp_dir
+
+    def anasayfa_verilerini_uygula(self, konseptler, kriterler):
+        self.bolumu_temizle(self.konsept_state)
+        self.bolumu_temizle(self.kriter_state)
+
+        for name in konseptler:
+            self.oge_ekle_by_name(self.konsept_state, str(name))
+
+        for name in kriterler:
+            self.oge_ekle_by_name(self.kriter_state, str(name))
+
+        self.ahp_tablolari_guncelle()
 
     def verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Konsept ve Kriterleri Kaydet",
-            str(self.saves_dir / "konsept_kriterler.json"),
+            str(self.anasayfa_saves_dir / "konsept_kriterler.json"),
             "JSON Files (*.json)",
         )
         if not path:
@@ -319,7 +335,7 @@ class GUI(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(
             self,
             "Konsept ve Kriterleri Yukle",
-            str(self.saves_dir),
+            str(self.anasayfa_saves_dir),
             "JSON Files (*.json)",
         )
         if not path:
@@ -343,20 +359,11 @@ class GUI(QMainWindow):
             )
             return
 
-        self.bolumu_temizle(self.konsept_state)
-        self.bolumu_temizle(self.kriter_state)
-
-        for name in konseptler:
-            self.oge_ekle_by_name(self.konsept_state, str(name))
-
-        for name in kriterler:
-            self.oge_ekle_by_name(self.kriter_state, str(name))
-
-        self.ahp_tablolari_guncelle()
+        self.anasayfa_verilerini_uygula(konseptler, kriterler)
 
     def ahp_sayfasi_olustur(self):
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = QHBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(12)
 
@@ -372,7 +379,28 @@ class GUI(QMainWindow):
 
         scroll.setWidget(content)
 
+        side_panel = QFrame()
+        side_panel.setObjectName("ahp_side_panel")
+        side_panel.setFixedWidth(140)
+        side_layout = QVBoxLayout(side_panel)
+        side_layout.setContentsMargins(10, 10, 10, 10)
+        side_layout.setSpacing(6)
+
+        side_layout.addStretch()
+
+        self.ahp_load_button = QPushButton("Yukle")
+        self.ahp_load_button.setObjectName("mini_action_button")
+        self.ahp_load_button.clicked.connect(self.ahp_verileri_yukle)
+
+        self.ahp_save_button = QPushButton("Kaydet")
+        self.ahp_save_button.setObjectName("mini_action_button")
+        self.ahp_save_button.clicked.connect(self.ahp_verileri_kaydet)
+
+        side_layout.addWidget(self.ahp_load_button, 0, Qt.AlignmentFlag.AlignRight)
+        side_layout.addWidget(self.ahp_save_button, 0, Qt.AlignmentFlag.AlignRight)
+
         layout.addWidget(scroll, 1)
+        layout.addWidget(side_panel, 0)
         return page
 
     def ahp_tablolari_guncelle(self):
@@ -380,6 +408,7 @@ class GUI(QMainWindow):
             return
 
         self.layout_temizle(self.ahp_tables_layout)
+        self.ahp_table_refs = {}
 
         konseptler = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
         kriterler = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
@@ -394,20 +423,116 @@ class GUI(QMainWindow):
             return
 
         for kriter_adi in kriterler:
-            card = self.matrix_karti_olustur(
+            matrix_key = f"concept::{kriter_adi}"
+            card, table = self.matrix_karti_olustur(
                 f"{kriter_adi} - Konsept x Konsept",
                 konseptler,
                 konseptler,
+                matrix_key,
             )
             self.ahp_tables_layout.addWidget(card)
+            self.ahp_table_refs[matrix_key] = table
 
-        kriter_card = self.matrix_karti_olustur(
+        kriter_card, kriter_table = self.matrix_karti_olustur(
             "Kriter x Kriter",
             kriterler,
             kriterler,
+            "criteria",
         )
         self.ahp_tables_layout.addWidget(kriter_card)
+        self.ahp_table_refs["criteria"] = kriter_table
         self.ahp_tables_layout.addStretch()
+
+    def ahp_matrislerini_topla(self):
+        matrices = {}
+        for matrix_key, table in self.ahp_table_refs.items():
+            rows = []
+            for row in range(table.rowCount()):
+                row_values = []
+                for col in range(table.columnCount()):
+                    item = table.item(row, col)
+                    row_values.append(item.text().strip() if item else "")
+                rows.append(row_values)
+            matrices[matrix_key] = rows
+        return matrices
+
+    def ahp_matrislerini_uygula(self, matrices):
+        if not isinstance(matrices, dict):
+            return
+
+        self.ahp_table_sync_in_progress = True
+        try:
+            for matrix_key, table in self.ahp_table_refs.items():
+                rows = matrices.get(matrix_key, [])
+                for row in range(table.rowCount()):
+                    row_data = rows[row] if isinstance(rows, list) and row < len(rows) else []
+                    for col in range(table.columnCount()):
+                        if row == col:
+                            text = "1"
+                        elif isinstance(row_data, list) and col < len(row_data):
+                            text = str(row_data[col]).strip()
+                        else:
+                            text = ""
+                        self.table_hucre_yaz(table, row, col, text)
+        finally:
+            self.ahp_table_sync_in_progress = False
+
+    def ahp_verileri_kaydet(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "AHP Matrislerini Kaydet",
+            str(self.ahp_saves_dir / "ahp_matrisi.json"),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        if not path.lower().endswith(".json"):
+            path = path + ".json"
+
+        payload = {
+            "konseptler": self.bolum_isimlerini_al(self.konsept_state),
+            "kriterler": self.bolum_isimlerini_al(self.kriter_state),
+            "matrisler": self.ahp_matrislerini_topla(),
+        }
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(payload, file, ensure_ascii=False, indent=2)
+        except Exception as exc:
+            QMessageBox.critical(self, "Kaydetme Hatasi", f"AHP dosyasi kaydedilemedi.\n{exc}")
+
+    def ahp_verileri_yukle(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "AHP Matrislerini Yukle",
+            str(self.ahp_saves_dir),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                payload = json.load(file)
+        except Exception as exc:
+            QMessageBox.critical(self, "Yukleme Hatasi", f"AHP dosyasi okunamadi.\n{exc}")
+            return
+
+        konseptler = payload.get("konseptler", [])
+        kriterler = payload.get("kriterler", [])
+        matrisler = payload.get("matrisler", {})
+
+        if not isinstance(konseptler, list) or not isinstance(kriterler, list):
+            QMessageBox.warning(
+                self,
+                "Gecersiz JSON",
+                "JSON formati gecersiz. 'konseptler' ve 'kriterler' list olmalidir.",
+            )
+            return
+
+        self.anasayfa_verilerini_uygula(konseptler, kriterler)
+        self.ahp_matrislerini_uygula(matrisler)
 
     def layout_temizle(self, layout):
         while layout.count():
@@ -421,7 +546,7 @@ class GUI(QMainWindow):
             elif child_layout is not None:
                 self.layout_temizle(child_layout)
 
-    def matrix_karti_olustur(self, title_text, row_headers, col_headers):
+    def matrix_karti_olustur(self, title_text, row_headers, col_headers, matrix_key):
         card = QFrame()
         card.setObjectName("matrix_card")
         card_layout = QVBoxLayout(card)
@@ -433,6 +558,7 @@ class GUI(QMainWindow):
 
         table = QTableWidget(len(row_headers), len(col_headers))
         table.setObjectName("matrix_table")
+        table.setProperty("matrix_key", matrix_key)
         table.setHorizontalHeaderLabels(col_headers)
         table.setVerticalHeaderLabels(row_headers)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -456,7 +582,7 @@ class GUI(QMainWindow):
 
         card_layout.addWidget(title)
         card_layout.addWidget(table)
-        return card
+        return card, table
 
     def matrix_hucre_degisti(self, table, item):
         if self.ahp_table_sync_in_progress or item is None:
@@ -675,6 +801,12 @@ class GUI(QMainWindow):
                 font-size: 13px;
                 font-weight: 700;
                 color: #e7e7e7;
+            }
+
+            #ahp_side_panel {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
             }
 
             #matrix_table {
