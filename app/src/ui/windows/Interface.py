@@ -841,6 +841,7 @@ class GUI(QMainWindow):
 
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
         self.ahp_matrislerini_uygula(matrisler)
+        self.ahp_hesabi_calistir()
 
     def layout_temizle(self, layout):
         while layout.count():
@@ -984,14 +985,20 @@ class GUI(QMainWindow):
 
         concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
         criteria = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+        structure_changed = (
+            concepts != self.concept_screening_current_konseptler
+            or criteria != self.concept_screening_current_kriterler
+        )
 
         old_eval_values = {}
-        for (kriter_adi, konsept_adi), combo in self.concept_screening_eval_combos.items():
-            old_eval_values[(kriter_adi, konsept_adi)] = combo.currentText()
+        if not structure_changed:
+            for (kriter_adi, konsept_adi), combo in self.concept_screening_eval_combos.items():
+                old_eval_values[(kriter_adi, konsept_adi)] = combo.currentText()
 
         old_continue_values = {}
-        for konsept_adi, combo in self.concept_screening_continue_combos.items():
-            old_continue_values[konsept_adi] = combo.currentText()
+        if not structure_changed:
+            for konsept_adi, combo in self.concept_screening_continue_combos.items():
+                old_continue_values[konsept_adi] = combo.currentText()
 
         self.concept_screening_eval_combos = {}
         self.concept_screening_continue_combos = {}
@@ -1104,29 +1111,16 @@ class GUI(QMainWindow):
 
     def concept_scoring_sayfasi_olustur(self):
         page = QWidget()
-        layout = QHBoxLayout(page)
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
-
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.setObjectName("concept_scoring_splitter")
-        splitter.setChildrenCollapsible(False)
-
-        side_panel = QFrame()
-        side_panel.setObjectName("concept_scoring_side_panel")
-        side_panel.setMinimumWidth(190)
-        side_panel.setMaximumWidth(240)
-        side_layout = QVBoxLayout(side_panel)
-        side_layout.setContentsMargins(10, 10, 10, 10)
-        side_layout.setSpacing(8)
 
         self.concept_scoring_pull_button = QPushButton("AHP'den Agirliklari Cek")
         self.concept_scoring_pull_button.setObjectName("concept_scoring_pull_button")
         self.concept_scoring_pull_button.clicked.connect(self.concept_scoring_ahpden_agirliklari_cek)
-        self.concept_scoring_pull_button.setMinimumHeight(36)
-
-        side_layout.addWidget(self.concept_scoring_pull_button)
-        side_layout.addStretch()
+        self.concept_scoring_pull_button.setMinimumHeight(30)
+        self.concept_scoring_pull_button.setMinimumWidth(170)
+        self.concept_scoring_pull_button.setMaximumWidth(170)
 
         self.concept_scoring_table = QTableWidget(0, 0)
         self.concept_scoring_table.setObjectName("concept_scoring_table")
@@ -1141,13 +1135,14 @@ class GUI(QMainWindow):
         self.concept_scoring_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.concept_scoring_table.itemChanged.connect(self.concept_scoring_hucre_degisti)
 
-        splitter.addWidget(self.concept_scoring_table)
-        splitter.addWidget(side_panel)
-        splitter.setStretchFactor(0, 5)
-        splitter.setStretchFactor(1, 1)
-        splitter.setSizes([1080, 220])
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(6)
+        action_row.addStretch()
+        action_row.addWidget(self.concept_scoring_pull_button)
 
-        layout.addWidget(splitter, 1)
+        layout.addWidget(self.concept_scoring_table, 1)
+        layout.addLayout(action_row)
         return page
 
     def concept_scoring_tablosu_guncelle(self):
@@ -1156,21 +1151,27 @@ class GUI(QMainWindow):
 
         concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
         criteria = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+        structure_changed = (
+            concepts != self.concept_scoring_current_konseptler
+            or criteria != self.concept_scoring_current_kriterler
+        )
 
         old_weights = {}
         old_ratings = {}
-        for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
-            weight_item = self.concept_scoring_table.item(row, 0)
-            old_weights[kriter_adi] = weight_item.text().strip() if weight_item else ""
+        if not structure_changed:
+            for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+                weight_item = self.concept_scoring_table.item(row, 0)
+                old_weights[kriter_adi] = weight_item.text().strip() if weight_item else ""
 
-            for concept_index, konsept_adi in enumerate(self.concept_scoring_current_konseptler):
-                rating_col = 1 + concept_index * 2
-                rating_item = self.concept_scoring_table.item(row, rating_col)
-                old_ratings[(kriter_adi, konsept_adi)] = rating_item.text().strip() if rating_item else ""
+                for concept_index, konsept_adi in enumerate(self.concept_scoring_current_konseptler):
+                    rating_col = 1 + concept_index * 2
+                    rating_item = self.concept_scoring_table.item(row, rating_col)
+                    old_ratings[(kriter_adi, konsept_adi)] = rating_item.text().strip() if rating_item else ""
 
         old_continue = {}
-        for konsept_adi, combo in self.concept_scoring_continue_combos.items():
-            old_continue[konsept_adi] = combo.currentText()
+        if not structure_changed:
+            for konsept_adi, combo in self.concept_scoring_continue_combos.items():
+                old_continue[konsept_adi] = combo.currentText()
 
         self.concept_scoring_current_kriterler = criteria
         self.concept_scoring_current_konseptler = concepts
@@ -1580,10 +1581,12 @@ class GUI(QMainWindow):
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
 
         ahp_data = payload.get("ahp", {})
+        ahp_hesabi_calistirilsin = False
         if isinstance(ahp_data, dict):
             matrisler = ahp_data.get("matrisler", {})
             if isinstance(matrisler, dict):
                 self.ahp_matrislerini_uygula(matrisler)
+                ahp_hesabi_calistirilsin = True
 
             criteria_weights = ahp_data.get("criteria_weights")
             if isinstance(criteria_weights, dict):
@@ -1594,6 +1597,9 @@ class GUI(QMainWindow):
                     except (TypeError, ValueError):
                         continue
                 self.last_ahp_criteria_weights = parsed_weights if parsed_weights else None
+
+        if ahp_hesabi_calistirilsin:
+            self.ahp_hesabi_calistir()
 
         self.concept_screening_verilerini_uygula(payload.get("concept_screening", {}))
         self.concept_scoring_verilerini_uygula(payload.get("concept_scoring", {}))
