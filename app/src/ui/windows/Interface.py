@@ -43,12 +43,19 @@ class GUI(QMainWindow):
         self.concept_screening_continue_combos = {}
         self.concept_screening_current_kriterler = []
         self.concept_screening_current_konseptler = []
+        self.concept_scoring_static_rows = ["Total Score", "Rank", "Continue?"]
+        self.concept_scoring_table = None
+        self.concept_scoring_continue_combos = {}
+        self.concept_scoring_current_kriterler = []
+        self.concept_scoring_current_konseptler = []
+        self.concept_scoring_sync_in_progress = False
         self.ahp_tables_layout = None
         self.ahp_table_refs = {}
         self.ahp_table_sync_in_progress = False
         self.criteria_weights_table = None
         self.overall_scores_table = None
         self.consistency_table = None
+        self.last_ahp_criteria_weights = None
         self.anasayfa_saves_dir, self.ahp_saves_dir = self.saves_klasorlerini_hazirla()
         self.ri_values = self.ri_tablosunu_yukle()
 
@@ -86,6 +93,7 @@ class GUI(QMainWindow):
         self.stacked_widget.addWidget(self.ahp_sayfasi_olustur())
         self.stacked_widget.addWidget(self.bos_sayfa_olustur())
         self.stacked_widget.addWidget(self.concept_screening_sayfasi_olustur())
+        self.stacked_widget.addWidget(self.concept_scoring_sayfasi_olustur())
         self.stacked_widget.addWidget(self.bos_sayfa_olustur())
 
         self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
@@ -93,6 +101,7 @@ class GUI(QMainWindow):
         self.nav_buttons.append(self.menu_butonu_olustur("TOPSIS", 2))
         self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 3))
         self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 4))
+        self.nav_buttons.append(self.menu_butonu_olustur("Duyarlilik Analizi", 5))
 
         for button in self.nav_buttons:
             top_bar_layout.addWidget(button)
@@ -100,6 +109,7 @@ class GUI(QMainWindow):
         top_bar_layout.addStretch()
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
+        self.concept_scoring_tablosu_guncelle()
 
     def menu_butonu_olustur(self, text, index):
         button = QPushButton(text)
@@ -243,6 +253,7 @@ class GUI(QMainWindow):
             state["toggle"].setText("+")
             self.ahp_tablolari_guncelle()
             self.concept_screening_tablosu_guncelle()
+            self.concept_scoring_tablosu_guncelle()
 
     def oge_ekle_by_name(self, state, text):
         text = text.strip()
@@ -288,6 +299,7 @@ class GUI(QMainWindow):
         self.chipleri_yerlestir(state)
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
+        self.concept_scoring_tablosu_guncelle()
 
     def chipleri_yerlestir(self, state):
         chips_layout = state["chips_layout"]
@@ -373,6 +385,7 @@ class GUI(QMainWindow):
 
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
+        self.concept_scoring_tablosu_guncelle()
 
     def verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -522,6 +535,7 @@ class GUI(QMainWindow):
 
         self.layout_temizle(self.ahp_tables_layout)
         self.ahp_table_refs = {}
+        self.last_ahp_criteria_weights = None
         self.ahp_sonuc_panellerini_temizle()
 
         konseptler = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
@@ -731,6 +745,10 @@ class GUI(QMainWindow):
         kriter_sonuclari,
     ):
         self.ahp_sonuc_panellerini_temizle()
+        self.last_ahp_criteria_weights = {
+            kriter_adi: criteria_result["priority"][row]
+            for row, kriter_adi in enumerate(kriterler)
+        }
 
         self.criteria_weights_table.setRowCount(len(kriterler))
         for row, kriter_adi in enumerate(kriterler):
@@ -1082,6 +1100,288 @@ class GUI(QMainWindow):
         for col, score in enumerate(net_scores):
             self.concept_screening_set_readonly_item(rank_row, col, str(rank_map[score]))
 
+    def concept_scoring_sayfasi_olustur(self):
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(10)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("concept_scoring_splitter")
+        splitter.setChildrenCollapsible(False)
+
+        side_panel = QFrame()
+        side_panel.setObjectName("concept_scoring_side_panel")
+        side_panel.setMinimumWidth(190)
+        side_panel.setMaximumWidth(240)
+        side_layout = QVBoxLayout(side_panel)
+        side_layout.setContentsMargins(10, 10, 10, 10)
+        side_layout.setSpacing(8)
+
+        self.concept_scoring_pull_button = QPushButton("AHP'den Agirliklari Cek")
+        self.concept_scoring_pull_button.setObjectName("concept_scoring_pull_button")
+        self.concept_scoring_pull_button.clicked.connect(self.concept_scoring_ahpden_agirliklari_cek)
+        self.concept_scoring_pull_button.setMinimumHeight(36)
+
+        side_layout.addWidget(self.concept_scoring_pull_button)
+        side_layout.addStretch()
+
+        self.concept_scoring_table = QTableWidget(0, 0)
+        self.concept_scoring_table.setObjectName("concept_scoring_table")
+        self.concept_scoring_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.concept_scoring_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        self.concept_scoring_table.verticalHeader().setDefaultSectionSize(34)
+        self.concept_scoring_table.setEditTriggers(
+            QTableWidget.EditTrigger.DoubleClicked
+            | QTableWidget.EditTrigger.EditKeyPressed
+            | QTableWidget.EditTrigger.AnyKeyPressed
+        )
+        self.concept_scoring_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.concept_scoring_table.itemChanged.connect(self.concept_scoring_hucre_degisti)
+
+        splitter.addWidget(self.concept_scoring_table)
+        splitter.addWidget(side_panel)
+        splitter.setStretchFactor(0, 5)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([1080, 220])
+
+        layout.addWidget(splitter, 1)
+        return page
+
+    def concept_scoring_tablosu_guncelle(self):
+        if self.concept_scoring_table is None:
+            return
+
+        concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        criteria = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+
+        old_weights = {}
+        old_ratings = {}
+        for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+            weight_item = self.concept_scoring_table.item(row, 0)
+            old_weights[kriter_adi] = weight_item.text().strip() if weight_item else ""
+
+            for concept_index, konsept_adi in enumerate(self.concept_scoring_current_konseptler):
+                rating_col = 1 + concept_index * 2
+                rating_item = self.concept_scoring_table.item(row, rating_col)
+                old_ratings[(kriter_adi, konsept_adi)] = rating_item.text().strip() if rating_item else ""
+
+        old_continue = {}
+        for konsept_adi, combo in self.concept_scoring_continue_combos.items():
+            old_continue[konsept_adi] = combo.currentText()
+
+        self.concept_scoring_current_kriterler = criteria
+        self.concept_scoring_current_konseptler = concepts
+        self.concept_scoring_continue_combos = {}
+
+        table = self.concept_scoring_table
+        table.blockSignals(True)
+        self.concept_scoring_sync_in_progress = True
+        table.clear()
+
+        if not concepts or not criteria:
+            table.setRowCount(0)
+            table.setColumnCount(0)
+            self.concept_scoring_sync_in_progress = False
+            table.blockSignals(False)
+            return
+
+        criteria_count = len(criteria)
+        total_row = criteria_count
+        rank_row = criteria_count + 1
+        continue_row = criteria_count + 2
+
+        row_labels = criteria + self.concept_scoring_static_rows
+        headers = ["Weight"]
+        for concept in concepts:
+            headers.append(f"{concept} - Rating")
+            headers.append(f"{concept} - Weighted Score")
+
+        table.setRowCount(len(row_labels))
+        table.setColumnCount(len(headers))
+        table.setVerticalHeaderLabels(row_labels)
+        table.setHorizontalHeaderLabels(headers)
+
+        for row, kriter_adi in enumerate(criteria):
+            self.concept_scoring_set_item(row, 0, old_weights.get(kriter_adi, ""), editable=True)
+
+            for concept_index, konsept_adi in enumerate(concepts):
+                rating_col = 1 + concept_index * 2
+                weighted_col = rating_col + 1
+
+                self.concept_scoring_set_item(
+                    row,
+                    rating_col,
+                    old_ratings.get((kriter_adi, konsept_adi), ""),
+                    editable=True,
+                )
+                self.concept_scoring_set_item(row, weighted_col, "0", editable=False)
+
+        for concept_index, konsept_adi in enumerate(concepts):
+            rating_col = 1 + concept_index * 2
+            weighted_col = rating_col + 1
+
+            self.concept_scoring_set_item(total_row, rating_col, "", editable=False)
+            self.concept_scoring_set_item(total_row, weighted_col, "0", editable=False)
+            self.concept_scoring_set_item(rank_row, rating_col, "", editable=False)
+            self.concept_scoring_set_item(rank_row, weighted_col, "0", editable=False)
+
+            continue_combo = QComboBox()
+            continue_combo.setObjectName("concept_scoring_continue_combo")
+            continue_combo.addItems(["Yes", "No", "Develop", "Revise"])
+            continue_combo.setCurrentText(old_continue.get(konsept_adi, "Yes"))
+            table.setCellWidget(continue_row, rating_col, continue_combo)
+            self.concept_scoring_continue_combos[konsept_adi] = continue_combo
+
+            self.concept_scoring_set_item(continue_row, weighted_col, "", editable=False)
+
+        self.concept_scoring_set_item(total_row, 0, "", editable=False)
+        self.concept_scoring_set_item(rank_row, 0, "", editable=False)
+        self.concept_scoring_set_item(continue_row, 0, "", editable=False)
+
+        self.concept_scoring_sync_in_progress = False
+        table.blockSignals(False)
+        self.concept_scoring_hesapla()
+
+    def concept_scoring_set_item(self, row, col, text, editable):
+        if self.concept_scoring_table is None:
+            return
+
+        item = self.concept_scoring_table.item(row, col)
+        if item is None:
+            item = QTableWidgetItem()
+            self.concept_scoring_table.setItem(row, col, item)
+
+        item.setText(text)
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        if editable:
+            item.setFlags(
+                Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+                | Qt.ItemFlag.ItemIsEditable
+            )
+        else:
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+
+    def concept_scoring_hucre_degisti(self, _item):
+        if self.concept_scoring_sync_in_progress:
+            return
+        self.concept_scoring_hesapla()
+
+    def concept_scoring_hesapla(self):
+        if self.concept_scoring_table is None:
+            return
+
+        concepts = self.concept_scoring_current_konseptler
+        criteria = self.concept_scoring_current_kriterler
+        if not concepts or not criteria:
+            return
+
+        table = self.concept_scoring_table
+        criteria_count = len(criteria)
+        total_row = criteria_count
+        rank_row = criteria_count + 1
+
+        totals = []
+        self.concept_scoring_sync_in_progress = True
+        table.blockSignals(True)
+        try:
+            for concept_index, _konsept_adi in enumerate(concepts):
+                rating_col = 1 + concept_index * 2
+                weighted_col = rating_col + 1
+                total_score = 0.0
+
+                for row in range(criteria_count):
+                    weight = self.concept_scoring_deger_al(row, 0)
+                    rating = self.concept_scoring_deger_al(row, rating_col)
+                    weighted = weight * rating
+                    total_score += weighted
+                    self.concept_scoring_set_item(
+                        row,
+                        weighted_col,
+                        self.ondalik_yaz(weighted, 6),
+                        editable=False,
+                    )
+
+                totals.append(total_score)
+                self.concept_scoring_set_item(
+                    total_row,
+                    weighted_col,
+                    self.ondalik_yaz(total_score, 6),
+                    editable=False,
+                )
+                self.concept_scoring_set_item(total_row, rating_col, "", editable=False)
+
+            unique_totals = sorted(set(totals), reverse=True)
+            rank_map = {score: idx + 1 for idx, score in enumerate(unique_totals)}
+            for concept_index, total_score in enumerate(totals):
+                rating_col = 1 + concept_index * 2
+                weighted_col = rating_col + 1
+                self.concept_scoring_set_item(rank_row, rating_col, "", editable=False)
+                self.concept_scoring_set_item(
+                    rank_row,
+                    weighted_col,
+                    str(rank_map[total_score]),
+                    editable=False,
+                )
+        finally:
+            table.blockSignals(False)
+            self.concept_scoring_sync_in_progress = False
+
+    def concept_scoring_deger_al(self, row, col):
+        if self.concept_scoring_table is None:
+            return 0.0
+        item = self.concept_scoring_table.item(row, col)
+        text = item.text().strip() if item else ""
+        if not text:
+            return 0.0
+
+        parsed = self.ahp_deger_coz(text)
+        if parsed is not None:
+            return parsed
+
+        try:
+            return float(text.replace(",", "."))
+        except ValueError:
+            return 0.0
+
+    def concept_scoring_ahpden_agirliklari_cek(self):
+        if self.last_ahp_criteria_weights is None:
+            QMessageBox.warning(self, "AHP Gerekli", "Lutfen once AHP hesabi yapin!")
+            return
+
+        if self.concept_scoring_table is None or not self.concept_scoring_current_kriterler:
+            return
+
+        matched = 0
+        self.concept_scoring_sync_in_progress = True
+        self.concept_scoring_table.blockSignals(True)
+        try:
+            for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+                value = self.last_ahp_criteria_weights.get(kriter_adi)
+                if value is None:
+                    continue
+                self.concept_scoring_set_item(
+                    row,
+                    0,
+                    self.ondalik_yaz(value, 6),
+                    editable=True,
+                )
+                matched += 1
+        finally:
+            self.concept_scoring_table.blockSignals(False)
+            self.concept_scoring_sync_in_progress = False
+
+        if matched == 0:
+            QMessageBox.warning(
+                self,
+                "AHP Agirligi Bulunamadi",
+                "AHP sonucunda mevcut kriterlerle eslesen agirlik bulunamadi.",
+            )
+            return
+
+        self.concept_scoring_hesapla()
+
     def baslik_sayfasi_olustur(self, title_text):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1109,6 +1409,8 @@ class GUI(QMainWindow):
             button.setChecked(idx == index)
         if index == 3:
             self.concept_screening_tablosu_guncelle()
+        if index == 4:
+            self.concept_scoring_tablosu_guncelle()
 
     def stilleri_uygula(self):
         self.setStyleSheet(
@@ -1349,6 +1651,68 @@ class GUI(QMainWindow):
 
             #concept_screening_combo:hover,
             #concept_screening_continue_combo:hover {
+                border: 1px solid #3a4b7a;
+            }
+
+            #concept_scoring_splitter::handle {
+                background: #1c2230;
+                width: 6px;
+            }
+
+            #concept_scoring_splitter::handle:hover {
+                background: #2a3558;
+            }
+
+            #concept_scoring_side_panel {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
+            }
+
+            #concept_scoring_pull_button {
+                background: #2a375a;
+                border: 1px solid #3a4b7a;
+                border-radius: 10px;
+                padding: 6px 8px;
+                font-size: 11px;
+                font-weight: 700;
+                color: #ffffff;
+                text-align: center;
+            }
+
+            #concept_scoring_pull_button:hover {
+                background: #324373;
+            }
+
+            #concept_scoring_table {
+                background: #0b0d12;
+                border: 1px solid #1c1f26;
+                gridline-color: #1c1f26;
+                color: #e7e7e7;
+            }
+
+            #concept_scoring_table QHeaderView::section {
+                background: #111521;
+                color: #e7e7e7;
+                border: 1px solid #1c1f26;
+                padding: 6px;
+                font-weight: 600;
+            }
+
+            #concept_scoring_table QTableCornerButton::section {
+                background: #111521;
+                border: 1px solid #1c1f26;
+            }
+
+            #concept_scoring_continue_combo {
+                background: #111521;
+                border: 1px solid #232a3a;
+                border-radius: 8px;
+                padding: 4px 8px;
+                color: #e7e7e7;
+            }
+
+            #concept_scoring_continue_combo:hover {
                 border: 1px solid #3a4b7a;
             }
 
