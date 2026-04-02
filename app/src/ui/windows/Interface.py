@@ -662,6 +662,12 @@ class GUI(QMainWindow):
         self.topsis_pull_button.clicked.connect(self.topsis_ahpden_agirliklari_cek)
         self.topsis_pull_button.setMinimumHeight(34)
 
+        self.topsis_run_button = QPushButton("Calistir")
+        self.topsis_run_button.setObjectName("run_action_button")
+        self.topsis_run_button.clicked.connect(
+            lambda _checked=False: self.topsis_hesabi_calistir(profil_kaydet=True, show_errors=True)
+        )
+
         weight_layout.addWidget(weight_title)
         weight_layout.addWidget(self.topsis_weights_table, 1)
 
@@ -670,6 +676,7 @@ class GUI(QMainWindow):
         side_action_row.setSpacing(6)
         side_action_row.addStretch()
         side_action_row.addWidget(self.topsis_pull_button)
+        side_action_row.addWidget(self.topsis_run_button)
         side_layout.addWidget(result_title)
         side_layout.addWidget(self.topsis_scores_table)
         side_layout.addWidget(ideals_title)
@@ -866,7 +873,17 @@ class GUI(QMainWindow):
     def topsis_hesabi_calistir(self, profil_kaydet=False, show_errors=False):
         concepts = self.topsis_current_konseptler
         criteria = self.topsis_current_kriterler
-        if not concepts or not criteria or self.topsis_table is None or self.topsis_weights_table is None:
+        if not concepts or not criteria:
+            self.topsis_sonuc_panellerini_temizle()
+            if show_errors:
+                QMessageBox.warning(
+                    self,
+                    "Eksik Veri",
+                    "TOPSIS hesabi icin en az 1 konsept ve 1 kriter gereklidir.",
+                )
+            return None
+
+        if self.topsis_table is None or self.topsis_weights_table is None:
             self.topsis_sonuc_panellerini_temizle()
             return None
 
