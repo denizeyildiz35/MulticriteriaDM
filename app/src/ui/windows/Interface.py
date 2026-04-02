@@ -29,6 +29,7 @@ class GUI(QMainWindow):
         self.konsept_state = None
         self.kriter_state = None
         self.ahp_tables_layout = None
+        self.ahp_table_sync_in_progress = False
         self.saves_dir = self.saves_klasoru_hazirla()
 
         self.setWindowTitle("Multicriteria Decision Support")
@@ -359,11 +360,6 @@ class GUI(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(12)
 
-        title = QLabel("AHP")
-        title.setObjectName("page_title")
-        subtitle = QLabel("Kriterlere gore konsept karsilastirma tablolari")
-        subtitle.setObjectName("page_subtitle")
-
         scroll = QScrollArea()
         scroll.setObjectName("ahp_scroll")
         scroll.setWidgetResizable(True)
@@ -376,8 +372,6 @@ class GUI(QMainWindow):
 
         scroll.setWidget(content)
 
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
         layout.addWidget(scroll, 1)
         return page
 
@@ -447,14 +441,90 @@ class GUI(QMainWindow):
         table.horizontalHeader().setMinimumSectionSize(80)
         table.setMinimumHeight(max(190, 56 + len(row_headers) * 36))
 
+        for row in range(len(row_headers)):
+            for col in range(len(col_headers)):
+                cell = QTableWidgetItem("")
+                cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                table.setItem(row, col, cell)
+
         for i in range(min(len(row_headers), len(col_headers))):
-            diagonal_item = QTableWidgetItem("1")
-            diagonal_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            table.setItem(i, i, diagonal_item)
+            diagonal_item = table.item(i, i)
+            diagonal_item.setText("1")
+            diagonal_item.setFlags(diagonal_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+
+        table.itemChanged.connect(lambda item, t=table: self.matrix_hucre_degisti(t, item))
 
         card_layout.addWidget(title)
         card_layout.addWidget(table)
         return card
+
+    def matrix_hucre_degisti(self, table, item):
+        if self.ahp_table_sync_in_progress or item is None:
+            return
+
+        row = item.row()
+        col = item.column()
+
+        if row == col:
+            return
+
+        value = self.ahp_deger_coz(item.text())
+        if value is None:
+            return
+
+        reciprocal = 1.0 / value
+
+        self.ahp_table_sync_in_progress = True
+        try:
+            self.table_hucre_yaz(table, row, col, self.ahp_deger_yaz(value))
+            self.table_hucre_yaz(table, col, row, self.ahp_deger_yaz(reciprocal))
+        finally:
+            self.ahp_table_sync_in_progress = False
+
+    def table_hucre_yaz(self, table, row, col, text):
+        target = table.item(row, col)
+        if target is None:
+            target = QTableWidgetItem()
+            target.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            table.setItem(row, col, target)
+        target.setText(text)
+        target.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+
+    def ahp_deger_coz(self, raw_text):
+        text = raw_text.strip().replace(",", ".")
+        if not text:
+            return None
+
+        try:
+            if "/" in text:
+                parts = text.split("/")
+                if len(parts) != 2:
+                    return None
+                pay = float(parts[0].strip())
+                payda = float(parts[1].strip())
+                if payda == 0:
+                    return None
+                value = pay / payda
+            else:
+                value = float(text)
+        except ValueError:
+            return None
+
+        if value <= 0:
+            return None
+        return value
+
+    def ahp_deger_yaz(self, value):
+        rounded_int = round(value)
+        if abs(value - rounded_int) < 1e-7:
+            return str(int(rounded_int))
+
+        inverse = 1.0 / value
+        inverse_int = round(inverse)
+        if abs(inverse - inverse_int) < 1e-6 and inverse_int > 1:
+            return f"1/{int(inverse_int)}"
+
+        return f"{value:.6f}".rstrip("0").rstrip(".")
 
     def baslik_sayfasi_olustur(self, title_text):
         page = QWidget()
