@@ -1,24 +1,32 @@
 import json
+from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFrame,
     QFileDialog,
     QGridLayout,
     QHeaderView,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSplitter,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QToolBox,
     QVBoxLayout,
     QWidget,
 )
@@ -56,6 +64,11 @@ class GUI(QMainWindow):
         self.overall_scores_table = None
         self.consistency_table = None
         self.last_ahp_criteria_weights = None
+        self.sensitivity_profiles = []
+        self.sensitivity_tables = {}
+        self.sensitivity_column_profile_ids = {}
+        self.sensitivity_toolbox = None
+        self.structure_signature = (tuple(), tuple())
         self.anasayfa_saves_dir, self.ahp_saves_dir, self.all_saves_dir = self.saves_klasorlerini_hazirla()
         self.ri_values = self.ri_tablosunu_yukle()
 
@@ -91,25 +104,28 @@ class GUI(QMainWindow):
     def sayfalari_olustur(self, top_bar_layout):
         self.stacked_widget.addWidget(self.ana_sayfa_olustur())
         self.stacked_widget.addWidget(self.ahp_sayfasi_olustur())
-        self.stacked_widget.addWidget(self.bos_sayfa_olustur())
         self.stacked_widget.addWidget(self.concept_screening_sayfasi_olustur())
         self.stacked_widget.addWidget(self.concept_scoring_sayfasi_olustur())
         self.stacked_widget.addWidget(self.duyarlilik_analizi_sayfasi_olustur())
 
         self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
         self.nav_buttons.append(self.menu_butonu_olustur("AHP", 1))
-        self.nav_buttons.append(self.menu_butonu_olustur("TOPSIS", 2))
-        self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 3))
-        self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 4))
-        self.nav_buttons.append(self.menu_butonu_olustur("Duyarlilik Analizi", 5))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 2))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 3))
+        self.nav_buttons.append(self.menu_butonu_olustur("Duyarlilik Analizi", 4))
 
         for button in self.nav_buttons:
             top_bar_layout.addWidget(button)
 
         top_bar_layout.addStretch()
+        self.yapisal_degisim_kontrolu_ve_profilleri_sifirla(
+            self.bolum_isimlerini_al(self.konsept_state),
+            self.bolum_isimlerini_al(self.kriter_state),
+        )
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
+        self.sensitivity_ui_guncelle()
 
     def menu_butonu_olustur(self, text, index):
         button = QPushButton(text)
@@ -251,6 +267,10 @@ class GUI(QMainWindow):
             state["input"].clear()
             state["panel"].setVisible(False)
             state["toggle"].setText("+")
+            self.yapisal_degisim_kontrolu_ve_profilleri_sifirla(
+                self.bolum_isimlerini_al(self.konsept_state),
+                self.bolum_isimlerini_al(self.kriter_state),
+            )
             self.ahp_tablolari_guncelle()
             self.concept_screening_tablosu_guncelle()
             self.concept_scoring_tablosu_guncelle()
@@ -297,6 +317,10 @@ class GUI(QMainWindow):
         widget.setParent(None)
         widget.deleteLater()
         self.chipleri_yerlestir(state)
+        self.yapisal_degisim_kontrolu_ve_profilleri_sifirla(
+            self.bolum_isimlerini_al(self.konsept_state),
+            self.bolum_isimlerini_al(self.kriter_state),
+        )
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
@@ -325,6 +349,19 @@ class GUI(QMainWindow):
 
     def bolum_isimlerini_al(self, state):
         return [item["name"] for item in state["items"]]
+
+    def konsept_kriter_imzasi(self, konseptler, kriterler):
+        return (tuple(konseptler), tuple(kriterler))
+
+    def profil_listesini_temizle(self):
+        self.sensitivity_profiles.clear()
+        self.sensitivity_ui_guncelle()
+
+    def yapisal_degisim_kontrolu_ve_profilleri_sifirla(self, konseptler, kriterler):
+        new_signature = self.konsept_kriter_imzasi(konseptler, kriterler)
+        if new_signature != self.structure_signature:
+            self.structure_signature = new_signature
+            self.profil_listesini_temizle()
 
     def saves_klasorlerini_hazirla(self):
         project_src = Path(__file__).resolve().parents[2]
@@ -385,6 +422,7 @@ class GUI(QMainWindow):
         for name in kriterler:
             self.oge_ekle_by_name(self.kriter_state, str(name))
 
+        self.yapisal_degisim_kontrolu_ve_profilleri_sifirla(konseptler, kriterler)
         self.ahp_tablolari_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
@@ -493,7 +531,9 @@ class GUI(QMainWindow):
 
         self.ahp_run_button = QPushButton("Calistir")
         self.ahp_run_button.setObjectName("run_action_button")
-        self.ahp_run_button.clicked.connect(self.ahp_hesabi_calistir)
+        self.ahp_run_button.clicked.connect(
+            lambda _checked=False: self.ahp_hesabi_calistir(profil_kaydet=True)
+        )
 
         self.ahp_load_button = QPushButton("Yukle")
         self.ahp_load_button.setObjectName("mini_action_button")
@@ -612,7 +652,7 @@ class GUI(QMainWindow):
         finally:
             self.ahp_table_sync_in_progress = False
 
-    def ahp_hesabi_calistir(self):
+    def ahp_hesabi_calistir(self, profil_kaydet=True):
         konseptler = self.bolum_isimlerini_al(self.konsept_state)
         kriterler = self.bolum_isimlerini_al(self.kriter_state)
 
@@ -657,6 +697,30 @@ class GUI(QMainWindow):
                 overall_scores,
                 kriter_sonuclari,
             )
+
+            unique_scores = sorted(set(overall_scores), reverse=True)
+            rank_map = {score: idx + 1 for idx, score in enumerate(unique_scores)}
+            overall_ranks = [rank_map[score] for score in overall_scores]
+
+            consistency_details = {"criteria": criteria_result}
+            for kriter_adi in kriterler:
+                consistency_details[kriter_adi] = kriter_sonuclari[kriter_adi]
+
+            if profil_kaydet:
+                self.profil_kaydet(
+                    method="AHP",
+                    criteria=kriterler,
+                    concepts=konseptler,
+                    weights=criteria_result["priority"],
+                    scores=overall_scores,
+                    ranking=overall_ranks,
+                    details={
+                        "consistency": consistency_details,
+                        "lambda_max": criteria_result["lambda_max"],
+                        "ci": criteria_result["ci"],
+                        "cr": criteria_result["cr"],
+                    },
+                )
         except ValueError as exc:
             QMessageBox.warning(self, "AHP Hesap Hatasi", str(exc))
 
@@ -841,6 +905,7 @@ class GUI(QMainWindow):
 
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
         self.ahp_matrislerini_uygula(matrisler)
+        self.ahp_hesabi_calistir(profil_kaydet=False)
 
     def layout_temizle(self, layout):
         while layout.count():
@@ -977,7 +1042,7 @@ class GUI(QMainWindow):
 
         self.concept_screening_run_button = QPushButton("Calistir")
         self.concept_screening_run_button.setObjectName("run_action_button")
-        self.concept_screening_run_button.clicked.connect(self.concept_screening_hesapla)
+        self.concept_screening_run_button.clicked.connect(self.concept_screening_calistir_ve_profil_kaydet)
 
         action_row = QHBoxLayout()
         action_row.setContentsMargins(0, 0, 0, 0)
@@ -1041,6 +1106,7 @@ class GUI(QMainWindow):
                 combo.setObjectName("concept_screening_combo")
                 combo.addItems(["+", "0", "-"])
                 combo.setCurrentText(old_eval_values.get((kriter_adi, konsept_adi), "0"))
+                combo.currentTextChanged.connect(self.concept_screening_hesapla)
                 table.setCellWidget(row, col, combo)
                 self.concept_screening_eval_combos[(kriter_adi, konsept_adi)] = combo
 
@@ -1055,6 +1121,8 @@ class GUI(QMainWindow):
         for row in range(criteria_count, continue_row):
             for col in range(col_count):
                 self.concept_screening_set_readonly_item(row, col, "0")
+
+        self.concept_screening_hesapla()
 
     def concept_screening_set_readonly_item(self, row, col, text):
         if self.concept_screening_table is None:
@@ -1071,12 +1139,12 @@ class GUI(QMainWindow):
 
     def concept_screening_hesapla(self):
         if self.concept_screening_table is None:
-            return
+            return None
 
         concepts = self.concept_screening_current_konseptler
         criteria = self.concept_screening_current_kriterler
         if not concepts or not criteria:
-            return
+            return None
 
         criteria_count = len(criteria)
         sum_plus_row = criteria_count
@@ -1116,18 +1184,80 @@ class GUI(QMainWindow):
         for col, score in enumerate(net_scores):
             self.concept_screening_set_readonly_item(rank_row, col, str(rank_map[score]))
 
+        plus_values = []
+        zero_values = []
+        minus_values = []
+        for col in range(len(concepts)):
+            plus_values.append(int(self.concept_screening_table.item(sum_plus_row, col).text()))
+            zero_values.append(int(self.concept_screening_table.item(sum_zero_row, col).text()))
+            minus_values.append(int(self.concept_screening_table.item(sum_minus_row, col).text()))
+
+        ranks = [rank_map[score] for score in net_scores]
+        return {
+            "plus": plus_values,
+            "zero": zero_values,
+            "minus": minus_values,
+            "net_scores": net_scores,
+            "ranks": ranks,
+        }
+
+    def concept_screening_calistir_ve_profil_kaydet(self):
+        result = self.concept_screening_hesapla()
+        if result is None:
+            QMessageBox.warning(
+                self,
+                "Eksik Veri",
+                "Concept Screening icin once kriter ve konsept girin.",
+            )
+            return
+
+        concepts = self.concept_screening_current_konseptler
+        criteria = self.concept_screening_current_kriterler
+        self.profil_kaydet(
+            method="Screening",
+            criteria=criteria,
+            concepts=concepts,
+            weights=[],
+            scores=result["net_scores"],
+            ranking=result["ranks"],
+            details={
+                "sum_plus": result["plus"],
+                "sum_zero": result["zero"],
+                "sum_minus": result["minus"],
+                "continue": {
+                    name: combo.currentText()
+                    for name, combo in self.concept_screening_continue_combos.items()
+                },
+            },
+        )
+
     def concept_scoring_sayfasi_olustur(self):
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = QHBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("concept_scoring_splitter")
+        splitter.setChildrenCollapsible(False)
+
+        side_panel = QFrame()
+        side_panel.setObjectName("concept_scoring_side_panel")
+        side_panel.setMinimumWidth(200)
+        side_panel.setMaximumWidth(250)
+        side_layout = QVBoxLayout(side_panel)
+        side_layout.setContentsMargins(10, 10, 10, 10)
+        side_layout.setSpacing(8)
 
         self.concept_scoring_pull_button = QPushButton("AHP'den Agirliklari Cek")
         self.concept_scoring_pull_button.setObjectName("concept_scoring_pull_button")
         self.concept_scoring_pull_button.clicked.connect(self.concept_scoring_ahpden_agirliklari_cek)
-        self.concept_scoring_pull_button.setMinimumHeight(30)
-        self.concept_scoring_pull_button.setMinimumWidth(170)
-        self.concept_scoring_pull_button.setMaximumWidth(170)
+        self.concept_scoring_pull_button.setMinimumHeight(34)
+
+        right_container = QWidget()
+        right_layout = QVBoxLayout(right_container)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(8)
 
         self.concept_scoring_table = QTableWidget(0, 0)
         self.concept_scoring_table.setObjectName("concept_scoring_table")
@@ -1140,20 +1270,31 @@ class GUI(QMainWindow):
             | QTableWidget.EditTrigger.AnyKeyPressed
         )
         self.concept_scoring_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.concept_scoring_table.itemChanged.connect(self.concept_scoring_hucre_degisti)
 
         self.concept_scoring_run_button = QPushButton("Calistir")
         self.concept_scoring_run_button.setObjectName("run_action_button")
-        self.concept_scoring_run_button.clicked.connect(self.concept_scoring_hesapla)
+        self.concept_scoring_run_button.clicked.connect(self.concept_scoring_calistir_ve_profil_kaydet)
 
-        action_row = QHBoxLayout()
-        action_row.setContentsMargins(0, 0, 0, 0)
-        action_row.setSpacing(6)
-        action_row.addStretch()
-        action_row.addWidget(self.concept_scoring_run_button)
-        action_row.addWidget(self.concept_scoring_pull_button)
+        side_layout.addWidget(self.concept_scoring_pull_button)
+        side_layout.addStretch()
 
-        layout.addWidget(self.concept_scoring_table, 1)
-        layout.addLayout(action_row)
+        right_action_row = QHBoxLayout()
+        right_action_row.setContentsMargins(0, 0, 0, 0)
+        right_action_row.setSpacing(6)
+        right_action_row.addStretch()
+        right_action_row.addWidget(self.concept_scoring_run_button)
+
+        right_layout.addWidget(self.concept_scoring_table, 1)
+        right_layout.addLayout(right_action_row)
+
+        splitter.addWidget(side_panel)
+        splitter.addWidget(right_container)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 5)
+        splitter.setSizes([230, 1080])
+
+        layout.addWidget(splitter, 1)
         return page
 
     def concept_scoring_tablosu_guncelle(self):
@@ -1242,7 +1383,7 @@ class GUI(QMainWindow):
 
             continue_combo = QComboBox()
             continue_combo.setObjectName("concept_scoring_continue_combo")
-            continue_combo.addItems(["Yes", "No", "Develop", "Revise"])
+            continue_combo.addItems(["Yes", "No", "Develop"])
             continue_combo.setCurrentText(old_continue.get(konsept_adi, "Yes"))
             table.setCellWidget(continue_row, rating_col, continue_combo)
             self.concept_scoring_continue_combos[konsept_adi] = continue_combo
@@ -1255,6 +1396,7 @@ class GUI(QMainWindow):
 
         self.concept_scoring_sync_in_progress = False
         table.blockSignals(False)
+        self.concept_scoring_hesapla()
 
     def concept_scoring_set_item(self, row, col, text, editable):
         if self.concept_scoring_table is None:
@@ -1283,12 +1425,12 @@ class GUI(QMainWindow):
 
     def concept_scoring_hesapla(self):
         if self.concept_scoring_table is None:
-            return
+            return None
 
         concepts = self.concept_scoring_current_konseptler
         criteria = self.concept_scoring_current_kriterler
         if not concepts or not criteria:
-            return
+            return None
 
         table = self.concept_scoring_table
         criteria_count = len(criteria)
@@ -1296,6 +1438,7 @@ class GUI(QMainWindow):
         rank_row = criteria_count + 1
 
         totals = []
+        weighted_matrix = {}
         self.concept_scoring_sync_in_progress = True
         table.blockSignals(True)
         try:
@@ -1303,12 +1446,14 @@ class GUI(QMainWindow):
                 rating_col = 1 + concept_index * 2
                 weighted_col = rating_col + 1
                 total_score = 0.0
+                weighted_matrix[_konsept_adi] = []
 
                 for row in range(criteria_count):
                     weight = self.concept_scoring_deger_al(row, 0)
                     rating = self.concept_scoring_deger_al(row, rating_col)
                     weighted = weight * rating
                     total_score += weighted
+                    weighted_matrix[_konsept_adi].append(weighted)
                     self.concept_scoring_set_item(
                         row,
                         weighted_col,
@@ -1341,6 +1486,52 @@ class GUI(QMainWindow):
             table.blockSignals(False)
             self.concept_scoring_sync_in_progress = False
 
+        unique_totals = sorted(set(totals), reverse=True)
+        rank_map = {score: idx + 1 for idx, score in enumerate(unique_totals)}
+        ranks = [rank_map[score] for score in totals]
+        return {
+            "totals": totals,
+            "ranks": ranks,
+            "weighted_matrix": weighted_matrix,
+            "weights": [self.concept_scoring_deger_al(row, 0) for row in range(criteria_count)],
+        }
+
+    def concept_scoring_calistir_ve_profil_kaydet(self):
+        result = self.concept_scoring_hesapla()
+        if result is None:
+            QMessageBox.warning(
+                self,
+                "Eksik Veri",
+                "Concept Scoring icin once kriter ve konsept girin.",
+            )
+            return
+
+        concepts = self.concept_scoring_current_konseptler
+        criteria = self.concept_scoring_current_kriterler
+        ratings = {}
+        for row, kriter_adi in enumerate(criteria):
+            ratings[kriter_adi] = []
+            for concept_index, _konsept_adi in enumerate(concepts):
+                rating_col = 1 + concept_index * 2
+                ratings[kriter_adi].append(self.concept_scoring_deger_al(row, rating_col))
+
+        self.profil_kaydet(
+            method="Scoring",
+            criteria=criteria,
+            concepts=concepts,
+            weights=result["weights"],
+            scores=result["totals"],
+            ranking=result["ranks"],
+            details={
+                "ratings": ratings,
+                "weighted_scores": result["weighted_matrix"],
+                "continue": {
+                    name: combo.currentText()
+                    for name, combo in self.concept_scoring_continue_combos.items()
+                },
+            },
+        )
+
     def concept_scoring_deger_al(self, row, col):
         if self.concept_scoring_table is None:
             return 0.0
@@ -1360,7 +1551,7 @@ class GUI(QMainWindow):
 
     def concept_scoring_ahpden_agirliklari_cek(self):
         if self.last_ahp_criteria_weights is None:
-            QMessageBox.warning(self, "AHP Gerekli", "Lutfen once AHP hesabi yapin!")
+            QMessageBox.warning(self, "AHP Gerekli", "Lutfen once AHP hesabini calistirin!")
             return
 
         if self.concept_scoring_table is None or not self.concept_scoring_current_kriterler:
@@ -1392,18 +1583,33 @@ class GUI(QMainWindow):
                 "AHP sonucunda mevcut kriterlerle eslesen agirlik bulunamadi.",
             )
             return
+        self.concept_scoring_hesapla()
 
     def duyarlilik_analizi_sayfasi_olustur(self):
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = QHBoxLayout(page)
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(10)
 
-        layout.addStretch()
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("sensitivity_splitter")
+        splitter.setChildrenCollapsible(False)
 
-        action_row = QHBoxLayout()
-        action_row.setContentsMargins(0, 0, 0, 0)
-        action_row.setSpacing(6)
+        left_panel = QFrame()
+        left_panel.setObjectName("sensitivity_side_panel")
+        left_panel.setMinimumWidth(220)
+        left_panel.setMaximumWidth(260)
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(10, 10, 10, 10)
+        left_layout.setSpacing(8)
+
+        self.sensitivity_export_button = QPushButton("Excel'e Aktar")
+        self.sensitivity_export_button.setObjectName("concept_scoring_pull_button")
+        self.sensitivity_export_button.clicked.connect(self.sensitivity_excel_aktar)
+
+        self.sensitivity_clear_button = QPushButton("Tumunu Sifirla")
+        self.sensitivity_clear_button.setObjectName("mini_action_button")
+        self.sensitivity_clear_button.clicked.connect(self.tum_profilleri_sifirla_onayli)
 
         self.all_load_button = QPushButton("Yukle")
         self.all_load_button.setObjectName("mini_action_button")
@@ -1413,12 +1619,335 @@ class GUI(QMainWindow):
         self.all_save_button.setObjectName("mini_action_button")
         self.all_save_button.clicked.connect(self.tum_verileri_kaydet)
 
-        action_row.addStretch()
-        action_row.addWidget(self.all_load_button)
-        action_row.addWidget(self.all_save_button)
-        layout.addLayout(action_row)
+        left_layout.addWidget(self.sensitivity_export_button)
+        left_layout.addWidget(self.sensitivity_clear_button)
+        left_layout.addStretch()
+        left_layout.addWidget(self.all_load_button)
+        left_layout.addWidget(self.all_save_button)
+
+        right_container = QWidget()
+        right_layout = QVBoxLayout(right_container)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(8)
+
+        self.sensitivity_toolbox = QToolBox()
+        self.sensitivity_toolbox.setObjectName("sensitivity_toolbox")
+
+        self.sensitivity_tables = {}
+        self.sensitivity_column_profile_ids = {}
+        for method in ("AHP", "TOPSIS", "Screening", "Scoring"):
+            group = QFrame()
+            group.setObjectName("sensitivity_method_group")
+            group_layout = QVBoxLayout(group)
+            group_layout.setContentsMargins(8, 8, 8, 8)
+            group_layout.setSpacing(6)
+
+            title = QLabel(method)
+            title.setObjectName("side_table_title")
+
+            table = QTableWidget(0, 0)
+            table.setObjectName("sensitivity_table")
+            table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+            table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+            table.verticalHeader().setDefaultSectionSize(30)
+            table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+            table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+            table.setMinimumHeight(150)
+            table.horizontalHeader().sectionDoubleClicked.connect(
+                lambda section, m=method: self.sensitivity_profil_adini_degistir(m, section)
+            )
+            table.horizontalHeader().sectionClicked.connect(
+                lambda section, m=method: self.sensitivity_profil_detayini_goster(m, section)
+            )
+            table.horizontalHeader().setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            table.horizontalHeader().customContextMenuRequested.connect(
+                lambda pos, m=method: self.sensitivity_profil_menu_ac(m, pos)
+            )
+            table.cellClicked.connect(
+                lambda row, col, m=method: self.sensitivity_profil_detayini_goster(m, col)
+            )
+
+            group_layout.addWidget(title)
+            group_layout.addWidget(table)
+            self.sensitivity_toolbox.addItem(group, method)
+            self.sensitivity_tables[method] = table
+            self.sensitivity_column_profile_ids[method] = []
+        right_layout.addWidget(self.sensitivity_toolbox)
+
+        splitter.addWidget(left_panel)
+        splitter.addWidget(right_container)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 5)
+        splitter.setSizes([240, 1050])
+
+        layout.addWidget(splitter, 1)
 
         return page
+
+    def profil_kaydet(self, method, criteria, concepts, weights, scores, ranking, details):
+        profile = {
+            "id": str(uuid4()),
+            "name": f"Profil {len(self.sensitivity_profiles) + 1}",
+            "method": method,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "criteria": list(criteria),
+            "concepts": list(concepts),
+            "weights": list(weights),
+            "scores": list(scores),
+            "ranking": list(ranking),
+            "details": details if isinstance(details, dict) else {},
+        }
+        self.sensitivity_profiles.append(profile)
+        self.sensitivity_ui_guncelle()
+
+    def sensitivity_ui_guncelle(self):
+        current_concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        method_profiles = {"AHP": [], "TOPSIS": [], "Screening": [], "Scoring": []}
+        for profile in self.sensitivity_profiles:
+            method = profile.get("method")
+            if method in method_profiles:
+                method_profiles[method].append(profile)
+
+        for method, table in self.sensitivity_tables.items():
+            profiles = method_profiles.get(method, [])
+            self.sensitivity_column_profile_ids[method] = [p["id"] for p in profiles]
+            table.clear()
+            table.setRowCount(len(current_concepts))
+            table.setColumnCount(len(profiles))
+            table.setVerticalHeaderLabels(current_concepts)
+            table.setHorizontalHeaderLabels([p.get("name", "Profil") for p in profiles])
+
+            for col, profile in enumerate(profiles):
+                concept_to_rank = {}
+                for idx, concept_name in enumerate(profile.get("concepts", [])):
+                    ranks = profile.get("ranking", [])
+                    if idx < len(ranks):
+                        concept_to_rank[concept_name] = ranks[idx]
+                for row, concept_name in enumerate(current_concepts):
+                    value = concept_to_rank.get(concept_name, "")
+                    item = QTableWidgetItem(str(value) if value != "" else "")
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+                    table.setItem(row, col, item)
+
+    def sensitivity_profil_bul(self, profile_id):
+        for profile in self.sensitivity_profiles:
+            if profile.get("id") == profile_id:
+                return profile
+        return None
+
+    def sensitivity_profil_adini_degistir(self, method, section):
+        profile_ids = self.sensitivity_column_profile_ids.get(method, [])
+        if section < 0 or section >= len(profile_ids):
+            return
+        profile = self.sensitivity_profil_bul(profile_ids[section])
+        if profile is None:
+            return
+
+        new_name, ok = QInputDialog.getText(
+            self,
+            "Profil Adini Degistir",
+            "Yeni profil adi:",
+            text=profile.get("name", ""),
+        )
+        if ok and new_name.strip():
+            profile["name"] = new_name.strip()
+            self.sensitivity_ui_guncelle()
+
+    def sensitivity_profil_sil(self, profile_id):
+        self.sensitivity_profiles = [p for p in self.sensitivity_profiles if p.get("id") != profile_id]
+        self.sensitivity_ui_guncelle()
+
+    def sensitivity_profil_menu_ac(self, method, pos):
+        table = self.sensitivity_tables.get(method)
+        if table is None:
+            return
+        header = table.horizontalHeader()
+        col = header.logicalIndexAt(pos)
+        profile_ids = self.sensitivity_column_profile_ids.get(method, [])
+        if col < 0 or col >= len(profile_ids):
+            return
+        profile_id = profile_ids[col]
+
+        menu = QMenu(self)
+        delete_action = menu.addAction("Bu Profili Sil")
+        chosen = menu.exec(header.mapToGlobal(pos))
+        if chosen is delete_action:
+            reply = QMessageBox.question(
+                self,
+                "Profil Sil",
+                "Bu profil silinsin mi?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            )
+            if reply == QMessageBox.StandardButton.Yes:
+                self.sensitivity_profil_sil(profile_id)
+
+    def sensitivity_profil_detay_metni(self, profile):
+        lines = []
+        lines.append(f"Profil: {profile.get('name', '')}")
+        lines.append(f"Yontem: {profile.get('method', '')}")
+        lines.append(f"Zaman: {profile.get('timestamp', '')}")
+        lines.append("")
+        lines.append("Kriter Agirliklari:")
+        criteria = profile.get("criteria", [])
+        weights = profile.get("weights", [])
+        for idx, kriter in enumerate(criteria):
+            w = weights[idx] if idx < len(weights) else ""
+            lines.append(f"- {kriter}: {w}")
+        lines.append("")
+        lines.append("Konsept Skorlari:")
+        concepts = profile.get("concepts", [])
+        scores = profile.get("scores", [])
+        ranks = profile.get("ranking", [])
+        for idx, concept in enumerate(concepts):
+            s = scores[idx] if idx < len(scores) else ""
+            r = ranks[idx] if idx < len(ranks) else ""
+            lines.append(f"- {concept}: skor={s}, rank={r}")
+        lines.append("")
+        lines.append("Detaylar:")
+        details = profile.get("details", {})
+        if isinstance(details, dict):
+            for key, value in details.items():
+                lines.append(f"- {key}: {value}")
+        return "\n".join(lines)
+
+    def sensitivity_profil_detayini_goster(self, method, col):
+        profile_ids = self.sensitivity_column_profile_ids.get(method, [])
+        if col < 0 or col >= len(profile_ids):
+            return
+        profile = self.sensitivity_profil_bul(profile_ids[col])
+        if profile is None:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Profil Detayi - {profile.get('name', 'Profil')}")
+        dialog.resize(580, 520)
+        dialog_layout = QVBoxLayout(dialog)
+
+        text = QPlainTextEdit()
+        text.setReadOnly(True)
+        text.setPlainText(self.sensitivity_profil_detay_metni(profile))
+        dialog_layout.addWidget(text)
+
+        close_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        close_box.rejected.connect(dialog.reject)
+        close_box.accepted.connect(dialog.accept)
+        close_box.button(QDialogButtonBox.StandardButton.Close).clicked.connect(dialog.accept)
+        dialog_layout.addWidget(close_box)
+        dialog.exec()
+
+    def tum_profilleri_sifirla_onayli(self):
+        if not self.sensitivity_profiles:
+            return
+        reply = QMessageBox.question(
+            self,
+            "Tum Profilleri Sifirla",
+            "Tum profiller kalici olarak silinsin mi?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.profil_listesini_temizle()
+
+    def sensitivity_excel_aktar(self):
+        if not self.sensitivity_profiles:
+            QMessageBox.warning(self, "Profil Yok", "Aktarilacak profil bulunamadi.")
+            return
+
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Profilleri Excel'e Aktar",
+            str(self.all_saves_dir / "sensitivity_profiles.xlsx"),
+            "Excel Files (*.xlsx)",
+        )
+        if not path:
+            return
+        if not path.lower().endswith(".xlsx"):
+            path += ".xlsx"
+
+        try:
+            from openpyxl import Workbook
+        except Exception as exc:
+            QMessageBox.critical(self, "openpyxl Hatasi", f"openpyxl yuklenemedi.\n{exc}")
+            return
+
+        methods = ["AHP", "TOPSIS", "Screening", "Scoring"]
+        profiles_by_method = {m: [p for p in self.sensitivity_profiles if p.get("method") == m] for m in methods}
+
+        wb = Workbook()
+        default_sheet = wb.active
+        wb.remove(default_sheet)
+
+        summary = wb.create_sheet("Ozet")
+        concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        summary.cell(row=1, column=1, value="Konsept")
+        col = 2
+        for method in methods:
+            for profile in profiles_by_method[method]:
+                summary.cell(row=1, column=col, value=f"{method} | {profile.get('name', 'Profil')}")
+                col += 1
+        for row, concept in enumerate(concepts, start=2):
+            summary.cell(row=row, column=1, value=concept)
+            col = 2
+            for method in methods:
+                for profile in profiles_by_method[method]:
+                    rank = ""
+                    if concept in profile.get("concepts", []):
+                        idx = profile["concepts"].index(concept)
+                        ranks = profile.get("ranking", [])
+                        if idx < len(ranks):
+                            rank = ranks[idx]
+                    summary.cell(row=row, column=col, value=rank)
+                    col += 1
+
+        def create_detail_sheet(sheet_name, method):
+            profiles = profiles_by_method[method]
+            if not profiles:
+                return
+            ws = wb.create_sheet(sheet_name)
+            r = 1
+            for profile in profiles:
+                ws.cell(row=r, column=1, value=f"{profile.get('name', 'Profil')} ({profile.get('timestamp', '')})")
+                r += 1
+                ws.cell(row=r, column=1, value="Kriter")
+                ws.cell(row=r, column=2, value="Agirlik")
+                r += 1
+                criteria = profile.get("criteria", [])
+                weights = profile.get("weights", [])
+                for i, kriter in enumerate(criteria):
+                    ws.cell(row=r, column=1, value=kriter)
+                    ws.cell(row=r, column=2, value=weights[i] if i < len(weights) else "")
+                    r += 1
+                ws.cell(row=r, column=1, value="Konsept")
+                ws.cell(row=r, column=2, value="Skor")
+                ws.cell(row=r, column=3, value="Rank")
+                r += 1
+                concepts_local = profile.get("concepts", [])
+                scores = profile.get("scores", [])
+                ranks = profile.get("ranking", [])
+                for i, concept in enumerate(concepts_local):
+                    ws.cell(row=r, column=1, value=concept)
+                    ws.cell(row=r, column=2, value=scores[i] if i < len(scores) else "")
+                    ws.cell(row=r, column=3, value=ranks[i] if i < len(ranks) else "")
+                    r += 1
+                details = profile.get("details", {})
+                if isinstance(details, dict):
+                    ws.cell(row=r, column=1, value="Detaylar")
+                    r += 1
+                    for key, value in details.items():
+                        ws.cell(row=r, column=1, value=key)
+                        ws.cell(row=r, column=2, value=str(value))
+                        r += 1
+                r += 2
+
+        create_detail_sheet("AHP Detay", "AHP")
+        create_detail_sheet("TOPSIS Detay", "TOPSIS")
+        create_detail_sheet("Screening Detay", "Screening")
+        create_detail_sheet("Scoring Detay", "Scoring")
+
+        try:
+            wb.save(path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Excel Kayit Hatasi", f"Dosya kaydedilemedi.\n{exc}")
 
     def concept_screening_verilerini_topla(self):
         evaluations = {}
@@ -1461,6 +1990,8 @@ class GUI(QMainWindow):
                     idx = combo.findText(value)
                     if idx >= 0:
                         combo.setCurrentIndex(idx)
+
+        self.concept_screening_hesapla()
 
     def concept_scoring_verilerini_topla(self):
         weights = {}
@@ -1525,6 +2056,8 @@ class GUI(QMainWindow):
             self.concept_scoring_sync_in_progress = False
             table.blockSignals(False)
 
+        self.concept_scoring_hesapla()
+
     def tum_verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -1547,6 +2080,7 @@ class GUI(QMainWindow):
             },
             "concept_screening": self.concept_screening_verilerini_topla(),
             "concept_scoring": self.concept_scoring_verilerini_topla(),
+            "sensitivity_profiles": self.sensitivity_profiles,
         }
 
         try:
@@ -1585,10 +2119,14 @@ class GUI(QMainWindow):
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
 
         ahp_data = payload.get("ahp", {})
+        ahp_hesabi_calisti = False
         if isinstance(ahp_data, dict):
             matrisler = ahp_data.get("matrisler", {})
             if isinstance(matrisler, dict):
                 self.ahp_matrislerini_uygula(matrisler)
+                if matrisler:
+                    self.ahp_hesabi_calistir(profil_kaydet=False)
+                    ahp_hesabi_calisti = True
 
             criteria_weights = ahp_data.get("criteria_weights")
             if isinstance(criteria_weights, dict):
@@ -1599,9 +2137,30 @@ class GUI(QMainWindow):
                     except (TypeError, ValueError):
                         continue
                 self.last_ahp_criteria_weights = parsed_weights if parsed_weights else None
+                if self.last_ahp_criteria_weights and not ahp_hesabi_calisti:
+                    kriterler = self.bolum_isimlerini_al(self.kriter_state)
+                    self.criteria_weights_table.setRowCount(len(kriterler))
+                    for row, kriter_adi in enumerate(kriterler):
+                        self.criteria_weights_table.setItem(row, 0, QTableWidgetItem(kriter_adi))
+                        agirlik = self.last_ahp_criteria_weights.get(kriter_adi)
+                        agirlik_yazi = self.ondalik_yaz(agirlik, 6) if agirlik is not None else ""
+                        self.criteria_weights_table.setItem(row, 1, QTableWidgetItem(agirlik_yazi))
 
         self.concept_screening_verilerini_uygula(payload.get("concept_screening", {}))
         self.concept_scoring_verilerini_uygula(payload.get("concept_scoring", {}))
+
+        loaded_profiles = payload.get("sensitivity_profiles", [])
+        if isinstance(loaded_profiles, list):
+            sanitized_profiles = []
+            for profile in loaded_profiles:
+                if not isinstance(profile, dict):
+                    continue
+                method = profile.get("method")
+                if method not in {"AHP", "TOPSIS", "Screening", "Scoring"}:
+                    continue
+                sanitized_profiles.append(profile)
+            self.sensitivity_profiles = sanitized_profiles
+            self.sensitivity_ui_guncelle()
 
     def baslik_sayfasi_olustur(self, title_text):
         page = QWidget()
@@ -1628,10 +2187,12 @@ class GUI(QMainWindow):
         self.stacked_widget.setCurrentIndex(index)
         for idx, button in enumerate(self.nav_buttons):
             button.setChecked(idx == index)
-        if index == 3:
+        if index == 2:
             self.concept_screening_tablosu_guncelle()
-        if index == 4:
+        if index == 3:
             self.concept_scoring_tablosu_guncelle()
+        if index == 4:
+            self.sensitivity_ui_guncelle()
 
     def stilleri_uygula(self):
         self.setStyleSheet(
@@ -1935,6 +2496,42 @@ class GUI(QMainWindow):
 
             #concept_scoring_continue_combo:hover {
                 border: 1px solid #3a4b7a;
+            }
+
+            #sensitivity_splitter::handle {
+                background: #1c2230;
+                width: 6px;
+            }
+
+            #sensitivity_splitter::handle:hover {
+                background: #2a3558;
+            }
+
+            #sensitivity_side_panel {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
+            }
+
+            #sensitivity_method_group {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 10px;
+            }
+
+            #sensitivity_table {
+                background: #0b0d12;
+                border: 1px solid #1c1f26;
+                gridline-color: #1c1f26;
+                color: #e7e7e7;
+            }
+
+            #sensitivity_table QHeaderView::section {
+                background: #111521;
+                color: #e7e7e7;
+                border: 1px solid #1c1f26;
+                padding: 4px;
+                font-weight: 600;
             }
 
             #chip_label {
