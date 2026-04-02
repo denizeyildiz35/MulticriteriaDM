@@ -31,7 +31,11 @@ class GUI(QMainWindow):
         self.ahp_tables_layout = None
         self.ahp_table_refs = {}
         self.ahp_table_sync_in_progress = False
+        self.criteria_weights_table = None
+        self.overall_scores_table = None
+        self.consistency_table = None
         self.anasayfa_saves_dir, self.ahp_saves_dir = self.saves_klasorlerini_hazirla()
+        self.ri_values = self.ri_tablosunu_yukle()
 
         self.setWindowTitle("Multicriteria Decision Support")
         self.setMinimumSize(980, 640)
@@ -295,6 +299,44 @@ class GUI(QMainWindow):
         ahp_dir.mkdir(parents=True, exist_ok=True)
         return anasayfa_dir, ahp_dir
 
+    def ri_tablosunu_yukle(self):
+        ri_path = Path(__file__).resolve().parents[2] / "data" / "AHP_RI.json"
+        default_ri = {
+            1: 0.00,
+            2: 0.00,
+            3: 0.58,
+            4: 0.90,
+            5: 1.21,
+            6: 1.24,
+            7: 1.32,
+            8: 1.41,
+            9: 1.45,
+            10: 1.49,
+            11: 1.51,
+            12: 1.48,
+            13: 1.56,
+            14: 1.57,
+            15: 1.59,
+        }
+
+        if not ri_path.exists():
+            return default_ri
+
+        try:
+            with open(ri_path, "r", encoding="utf-8") as file:
+                raw = json.load(file)
+        except Exception:
+            return default_ri
+
+        ri_values = {}
+        for key, value in raw.items():
+            try:
+                ri_values[int(key)] = float(value)
+            except (ValueError, TypeError):
+                continue
+
+        return ri_values if ri_values else default_ri
+
     def anasayfa_verilerini_uygula(self, konseptler, kriterler):
         self.bolumu_temizle(self.konsept_state)
         self.bolumu_temizle(self.kriter_state)
@@ -381,12 +423,37 @@ class GUI(QMainWindow):
 
         side_panel = QFrame()
         side_panel.setObjectName("ahp_side_panel")
-        side_panel.setFixedWidth(140)
+        side_panel.setFixedWidth(320)
         side_layout = QVBoxLayout(side_panel)
         side_layout.setContentsMargins(10, 10, 10, 10)
         side_layout.setSpacing(6)
 
+        weights_label = QLabel("Kriter Agirliklari")
+        weights_label.setObjectName("side_table_title")
+        self.criteria_weights_table = self.side_table_olustur(["Kriter", "Agirlik"], 2)
+
+        overall_label = QLabel("Overall Skorlar")
+        overall_label.setObjectName("side_table_title")
+        self.overall_scores_table = self.side_table_olustur(["Alternatif", "Skor"], 2)
+
+        consistency_label = QLabel("Tutarlilik")
+        consistency_label.setObjectName("side_table_title")
+        self.consistency_table = self.side_table_olustur(
+            ["Matris", "n", "lambda", "CI", "RI", "CR", "OK"],
+            7,
+        )
+
+        side_layout.addWidget(weights_label)
+        side_layout.addWidget(self.criteria_weights_table)
+        side_layout.addWidget(overall_label)
+        side_layout.addWidget(self.overall_scores_table)
+        side_layout.addWidget(consistency_label)
+        side_layout.addWidget(self.consistency_table)
         side_layout.addStretch()
+
+        self.ahp_run_button = QPushButton("Calistir")
+        self.ahp_run_button.setObjectName("run_action_button")
+        self.ahp_run_button.clicked.connect(self.ahp_hesabi_calistir)
 
         self.ahp_load_button = QPushButton("Yukle")
         self.ahp_load_button.setObjectName("mini_action_button")
@@ -396,6 +463,7 @@ class GUI(QMainWindow):
         self.ahp_save_button.setObjectName("mini_action_button")
         self.ahp_save_button.clicked.connect(self.ahp_verileri_kaydet)
 
+        side_layout.addWidget(self.ahp_run_button, 0, Qt.AlignmentFlag.AlignRight)
         side_layout.addWidget(self.ahp_load_button, 0, Qt.AlignmentFlag.AlignRight)
         side_layout.addWidget(self.ahp_save_button, 0, Qt.AlignmentFlag.AlignRight)
 
@@ -403,12 +471,25 @@ class GUI(QMainWindow):
         layout.addWidget(side_panel, 0)
         return page
 
+    def side_table_olustur(self, headers, column_count):
+        table = QTableWidget(0, column_count)
+        table.setObjectName("side_table")
+        table.setHorizontalHeaderLabels(headers)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setMinimumHeight(120)
+        return table
+
     def ahp_tablolari_guncelle(self):
         if self.ahp_tables_layout is None:
             return
 
         self.layout_temizle(self.ahp_tables_layout)
         self.ahp_table_refs = {}
+        self.ahp_sonuc_panellerini_temizle()
 
         konseptler = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
         kriterler = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
@@ -443,6 +524,11 @@ class GUI(QMainWindow):
         self.ahp_table_refs["criteria"] = kriter_table
         self.ahp_tables_layout.addStretch()
 
+    def ahp_sonuc_panellerini_temizle(self):
+        for table in (self.criteria_weights_table, self.overall_scores_table, self.consistency_table):
+            if table is not None:
+                table.setRowCount(0)
+
     def ahp_matrislerini_topla(self):
         matrices = {}
         for matrix_key, table in self.ahp_table_refs.items():
@@ -476,6 +562,175 @@ class GUI(QMainWindow):
                         self.table_hucre_yaz(table, row, col, text)
         finally:
             self.ahp_table_sync_in_progress = False
+
+    def ahp_hesabi_calistir(self):
+        konseptler = self.bolum_isimlerini_al(self.konsept_state)
+        kriterler = self.bolum_isimlerini_al(self.kriter_state)
+
+        if not konseptler or not kriterler:
+            QMessageBox.warning(
+                self,
+                "Eksik Veri",
+                "AHP hesabi icin en az 1 konsept ve 1 kriter gereklidir.",
+            )
+            return
+
+        try:
+            kriter_sonuclari = {}
+            for kriter_adi in kriterler:
+                matrix_key = f"concept::{kriter_adi}"
+                table = self.ahp_table_refs.get(matrix_key)
+                if table is None:
+                    raise ValueError(f"{kriter_adi} matrisi bulunamadi.")
+                matrix = self.ahp_matrisi_sayisallastir(table, matrix_key)
+                kriter_sonuclari[kriter_adi] = self.ahp_tek_matrisi_hesapla(matrix)
+
+            criteria_table = self.ahp_table_refs.get("criteria")
+            if criteria_table is None:
+                raise ValueError("Kriter x Kriter matrisi bulunamadi.")
+
+            criteria_matrix = self.ahp_matrisi_sayisallastir(criteria_table, "criteria")
+            criteria_result = self.ahp_tek_matrisi_hesapla(criteria_matrix)
+
+            overall_scores = []
+            for alt_index in range(len(konseptler)):
+                score = 0.0
+                for kriter_index, kriter_adi in enumerate(kriterler):
+                    local_priority = kriter_sonuclari[kriter_adi]["priority"][alt_index]
+                    kriter_weight = criteria_result["priority"][kriter_index]
+                    score += kriter_weight * local_priority
+                overall_scores.append(score)
+
+            self.ahp_sonuc_tablolarini_doldur(
+                kriterler,
+                criteria_result,
+                konseptler,
+                overall_scores,
+                kriter_sonuclari,
+            )
+        except ValueError as exc:
+            QMessageBox.warning(self, "AHP Hesap Hatasi", str(exc))
+
+    def ahp_matrisi_sayisallastir(self, table, matrix_key):
+        n = table.rowCount()
+        matrix = [[1.0 if i == j else 0.0 for j in range(n)] for i in range(n)]
+
+        self.ahp_table_sync_in_progress = True
+        try:
+            for i in range(n):
+                for j in range(i + 1, n):
+                    text_ij = table.item(i, j).text().strip() if table.item(i, j) else ""
+                    text_ji = table.item(j, i).text().strip() if table.item(j, i) else ""
+
+                    val_ij = self.ahp_deger_coz(text_ij) if text_ij else None
+                    val_ji = self.ahp_deger_coz(text_ji) if text_ji else None
+
+                    if val_ij is None and val_ji is None:
+                        raise ValueError(
+                            f"{matrix_key} matrisinde ({i + 1},{j + 1}) hucre ciftinde deger eksik."
+                        )
+
+                    if val_ij is None:
+                        value = 1.0 / val_ji
+                    else:
+                        value = val_ij
+
+                    reciprocal = 1.0 / value
+                    matrix[i][j] = value
+                    matrix[j][i] = reciprocal
+
+                    self.table_hucre_yaz(table, i, j, self.ahp_deger_yaz(value))
+                    self.table_hucre_yaz(table, j, i, self.ahp_deger_yaz(reciprocal))
+        finally:
+            self.ahp_table_sync_in_progress = False
+
+        return matrix
+
+    def ahp_tek_matrisi_hesapla(self, matrix):
+        n = len(matrix)
+        col_sums = [sum(matrix[row][col] for row in range(n)) for col in range(n)]
+        normalized = [
+            [matrix[row][col] / col_sums[col] for col in range(n)]
+            for row in range(n)
+        ]
+        priority = [sum(normalized[row]) / n for row in range(n)]
+
+        weighted_sum = [
+            sum(matrix[row][col] * priority[col] for col in range(n))
+            for row in range(n)
+        ]
+        ratio = [weighted_sum[i] / priority[i] for i in range(n)]
+        lambda_max = sum(ratio) / n
+
+        if n <= 1:
+            ci = 0.0
+        else:
+            ci = (lambda_max - n) / (n - 1)
+
+        ri = self.ri_values.get(n)
+        if ri is None:
+            if n <= 2:
+                ri = 0.0
+            else:
+                raise ValueError(f"n={n} icin RI degeri bulunamadi.")
+        if ri > 0:
+            cr = ci / ri
+        else:
+            cr = 0.0
+
+        return {
+            "normalized": normalized,
+            "priority": priority,
+            "lambda_max": lambda_max,
+            "ci": ci,
+            "ri": ri,
+            "cr": cr,
+            "ok": cr < 0.10,
+            "n": n,
+        }
+
+    def ahp_sonuc_tablolarini_doldur(
+        self,
+        kriterler,
+        criteria_result,
+        konseptler,
+        overall_scores,
+        kriter_sonuclari,
+    ):
+        self.ahp_sonuc_panellerini_temizle()
+
+        self.criteria_weights_table.setRowCount(len(kriterler))
+        for row, kriter_adi in enumerate(kriterler):
+            self.criteria_weights_table.setItem(row, 0, QTableWidgetItem(kriter_adi))
+            self.criteria_weights_table.setItem(
+                row, 1, QTableWidgetItem(self.ondalik_yaz(criteria_result["priority"][row]))
+            )
+
+        self.overall_scores_table.setRowCount(len(konseptler))
+        for row, konsept_adi in enumerate(konseptler):
+            self.overall_scores_table.setItem(row, 0, QTableWidgetItem(konsept_adi))
+            self.overall_scores_table.setItem(
+                row, 1, QTableWidgetItem(self.ondalik_yaz(overall_scores[row]))
+            )
+
+        consistency_rows = len(kriterler) + 1
+        self.consistency_table.setRowCount(consistency_rows)
+        consistency_data = []
+        for kriter_adi in kriterler:
+            consistency_data.append((f"{kriter_adi} (AxA)", kriter_sonuclari[kriter_adi]))
+        consistency_data.append(("Kriter x Kriter", criteria_result))
+
+        for row, (name, result) in enumerate(consistency_data):
+            self.consistency_table.setItem(row, 0, QTableWidgetItem(name))
+            self.consistency_table.setItem(row, 1, QTableWidgetItem(str(result["n"])))
+            self.consistency_table.setItem(row, 2, QTableWidgetItem(self.ondalik_yaz(result["lambda_max"])))
+            self.consistency_table.setItem(row, 3, QTableWidgetItem(self.ondalik_yaz(result["ci"])))
+            self.consistency_table.setItem(row, 4, QTableWidgetItem(self.ondalik_yaz(result["ri"])))
+            self.consistency_table.setItem(row, 5, QTableWidgetItem(self.ondalik_yaz(result["cr"])))
+            self.consistency_table.setItem(row, 6, QTableWidgetItem("Evet" if result["ok"] else "Hayir"))
+
+    def ondalik_yaz(self, value, digits=6):
+        return f"{value:.{digits}f}".rstrip("0").rstrip(".")
 
     def ahp_verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -807,6 +1062,47 @@ class GUI(QMainWindow):
                 background: #141824;
                 border: 1px solid #1c2230;
                 border-radius: 12px;
+            }
+
+            #side_table_title {
+                font-size: 12px;
+                font-weight: 700;
+                color: #d6deed;
+                margin-top: 2px;
+            }
+
+            #side_table {
+                background: #0b0d12;
+                border: 1px solid #1c1f26;
+                gridline-color: #1c1f26;
+                color: #e7e7e7;
+            }
+
+            #side_table QHeaderView::section {
+                background: #111521;
+                color: #e7e7e7;
+                border: 1px solid #1c1f26;
+                padding: 4px;
+                font-size: 11px;
+                font-weight: 600;
+            }
+
+            #run_action_button {
+                min-width: 84px;
+                max-width: 84px;
+                min-height: 28px;
+                max-height: 28px;
+                background: #2a375a;
+                border: 1px solid #3a4b7a;
+                border-radius: 10px;
+                padding: 0px;
+                font-weight: 700;
+                font-size: 11px;
+                color: #ffffff;
+            }
+
+            #run_action_button:hover {
+                background: #324373;
             }
 
             #matrix_table {
