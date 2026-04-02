@@ -841,7 +841,6 @@ class GUI(QMainWindow):
 
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
         self.ahp_matrislerini_uygula(matrisler)
-        self.ahp_hesabi_calistir()
 
     def layout_temizle(self, layout):
         while layout.count():
@@ -976,7 +975,18 @@ class GUI(QMainWindow):
         self.concept_screening_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
         self.concept_screening_table.setMinimumHeight(450)
 
+        self.concept_screening_run_button = QPushButton("Calistir")
+        self.concept_screening_run_button.setObjectName("run_action_button")
+        self.concept_screening_run_button.clicked.connect(self.concept_screening_hesapla)
+
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(6)
+        action_row.addStretch()
+        action_row.addWidget(self.concept_screening_run_button)
+
         layout.addWidget(self.concept_screening_table, 1)
+        layout.addLayout(action_row)
         return page
 
     def concept_screening_tablosu_guncelle(self):
@@ -1031,7 +1041,6 @@ class GUI(QMainWindow):
                 combo.setObjectName("concept_screening_combo")
                 combo.addItems(["+", "0", "-"])
                 combo.setCurrentText(old_eval_values.get((kriter_adi, konsept_adi), "0"))
-                combo.currentTextChanged.connect(self.concept_screening_hesapla)
                 table.setCellWidget(row, col, combo)
                 self.concept_screening_eval_combos[(kriter_adi, konsept_adi)] = combo
 
@@ -1046,8 +1055,6 @@ class GUI(QMainWindow):
         for row in range(criteria_count, continue_row):
             for col in range(col_count):
                 self.concept_screening_set_readonly_item(row, col, "0")
-
-        self.concept_screening_hesapla()
 
     def concept_screening_set_readonly_item(self, row, col, text):
         if self.concept_screening_table is None:
@@ -1133,12 +1140,16 @@ class GUI(QMainWindow):
             | QTableWidget.EditTrigger.AnyKeyPressed
         )
         self.concept_scoring_table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.concept_scoring_table.itemChanged.connect(self.concept_scoring_hucre_degisti)
+
+        self.concept_scoring_run_button = QPushButton("Calistir")
+        self.concept_scoring_run_button.setObjectName("run_action_button")
+        self.concept_scoring_run_button.clicked.connect(self.concept_scoring_hesapla)
 
         action_row = QHBoxLayout()
         action_row.setContentsMargins(0, 0, 0, 0)
         action_row.setSpacing(6)
         action_row.addStretch()
+        action_row.addWidget(self.concept_scoring_run_button)
         action_row.addWidget(self.concept_scoring_pull_button)
 
         layout.addWidget(self.concept_scoring_table, 1)
@@ -1244,7 +1255,6 @@ class GUI(QMainWindow):
 
         self.concept_scoring_sync_in_progress = False
         table.blockSignals(False)
-        self.concept_scoring_hesapla()
 
     def concept_scoring_set_item(self, row, col, text, editable):
         if self.concept_scoring_table is None:
@@ -1383,8 +1393,6 @@ class GUI(QMainWindow):
             )
             return
 
-        self.concept_scoring_hesapla()
-
     def duyarlilik_analizi_sayfasi_olustur(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1454,8 +1462,6 @@ class GUI(QMainWindow):
                     if idx >= 0:
                         combo.setCurrentIndex(idx)
 
-        self.concept_screening_hesapla()
-
     def concept_scoring_verilerini_topla(self):
         weights = {}
         ratings = {}
@@ -1519,8 +1525,6 @@ class GUI(QMainWindow):
             self.concept_scoring_sync_in_progress = False
             table.blockSignals(False)
 
-        self.concept_scoring_hesapla()
-
     def tum_verileri_kaydet(self):
         path, _ = QFileDialog.getSaveFileName(
             self,
@@ -1581,12 +1585,10 @@ class GUI(QMainWindow):
         self.anasayfa_verilerini_uygula(konseptler, kriterler)
 
         ahp_data = payload.get("ahp", {})
-        ahp_hesabi_calistirilsin = False
         if isinstance(ahp_data, dict):
             matrisler = ahp_data.get("matrisler", {})
             if isinstance(matrisler, dict):
                 self.ahp_matrislerini_uygula(matrisler)
-                ahp_hesabi_calistirilsin = True
 
             criteria_weights = ahp_data.get("criteria_weights")
             if isinstance(criteria_weights, dict):
@@ -1597,9 +1599,6 @@ class GUI(QMainWindow):
                     except (TypeError, ValueError):
                         continue
                 self.last_ahp_criteria_weights = parsed_weights if parsed_weights else None
-
-        if ahp_hesabi_calistirilsin:
-            self.ahp_hesabi_calistir()
 
         self.concept_screening_verilerini_uygula(payload.get("concept_screening", {}))
         self.concept_scoring_verilerini_uygula(payload.get("concept_scoring", {}))
