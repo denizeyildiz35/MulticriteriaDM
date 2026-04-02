@@ -716,6 +716,7 @@ class GUI(QMainWindow):
             consistency_details = {"criteria": criteria_result}
             for kriter_adi in kriterler:
                 consistency_details[kriter_adi] = kriter_sonuclari[kriter_adi]
+            input_matrices = self.ahp_matrislerini_topla()
 
             if profil_kaydet:
                 self.profil_kaydet(
@@ -727,6 +728,7 @@ class GUI(QMainWindow):
                     ranking=overall_ranks,
                     details={
                         "consistency": consistency_details,
+                        "input_matrices": input_matrices,
                         "lambda_max": criteria_result["lambda_max"],
                         "ci": criteria_result["ci"],
                         "cr": criteria_result["cr"],
@@ -1232,6 +1234,17 @@ class GUI(QMainWindow):
             scores=result["net_scores"],
             ranking=result["ranks"],
             details={
+                "evaluations": {
+                    kriter_adi: {
+                        konsept_adi: (
+                            self.concept_screening_eval_combos[(kriter_adi, konsept_adi)].currentText()
+                            if (kriter_adi, konsept_adi) in self.concept_screening_eval_combos
+                            else "0"
+                        )
+                        for konsept_adi in concepts
+                    }
+                    for kriter_adi in criteria
+                },
                 "sum_plus": result["plus"],
                 "sum_zero": result["zero"],
                 "sum_minus": result["minus"],
@@ -1493,11 +1506,18 @@ class GUI(QMainWindow):
         concepts = self.concept_scoring_current_konseptler
         criteria = self.concept_scoring_current_kriterler
         ratings = {}
+        weight_inputs = {}
+        rating_inputs = {}
         for row, kriter_adi in enumerate(criteria):
             ratings[kriter_adi] = []
+            weight_item = self.concept_scoring_table.item(row, 0) if self.concept_scoring_table else None
+            weight_inputs[kriter_adi] = weight_item.text().strip() if weight_item else ""
+            rating_inputs[kriter_adi] = {}
             for concept_index, _konsept_adi in enumerate(concepts):
                 rating_col = 1 + concept_index * 2
                 ratings[kriter_adi].append(self.concept_scoring_deger_al(row, rating_col))
+                rating_item = self.concept_scoring_table.item(row, rating_col) if self.concept_scoring_table else None
+                rating_inputs[kriter_adi][_konsept_adi] = rating_item.text().strip() if rating_item else ""
 
         self.profil_kaydet(
             method="Scoring",
@@ -1508,6 +1528,8 @@ class GUI(QMainWindow):
             ranking=result["ranks"],
             details={
                 "ratings": ratings,
+                "weight_inputs": weight_inputs,
+                "rating_inputs": rating_inputs,
                 "weighted_scores": result["weighted_matrix"],
                 "continue": {
                     name: combo.currentText()
@@ -1826,6 +1848,38 @@ class GUI(QMainWindow):
         content_layout.addWidget(scores_table)
 
         if method == "AHP":
+            input_matrices = details.get("input_matrices", {})
+            if isinstance(input_matrices, dict) and input_matrices:
+                content_layout.addWidget(QLabel("AHP Giris Matrisleri"))
+                for matrix_key, matrix_rows in input_matrices.items():
+                    if matrix_key == "criteria":
+                        matrix_title = "Kriter x Kriter"
+                        headers = criteria
+                    elif matrix_key.startswith("concept::"):
+                        kriter_adi = matrix_key.split("::", 1)[1]
+                        matrix_title = f"{kriter_adi} - Konsept x Konsept"
+                        headers = concepts
+                    else:
+                        matrix_title = matrix_key
+                        headers = []
+
+                    content_layout.addWidget(QLabel(matrix_title))
+                    row_count = len(matrix_rows) if isinstance(matrix_rows, list) else 0
+                    col_count = row_count
+                    matrix_table = self.sensitivity_table_olustur(
+                        row_count,
+                        col_count,
+                        headers if len(headers) == col_count else None,
+                        headers if len(headers) == row_count else None,
+                    )
+                    if isinstance(matrix_rows, list):
+                        for r_idx, row_values in enumerate(matrix_rows):
+                            if not isinstance(row_values, list):
+                                continue
+                            for c_idx in range(min(col_count, len(row_values))):
+                                matrix_table.setItem(r_idx, c_idx, self.sensitivity_table_item(row_values[c_idx]))
+                    content_layout.addWidget(matrix_table)
+
             consistency = details.get("consistency", {})
             if isinstance(consistency, dict) and consistency:
                 content_layout.addWidget(QLabel("Tutarlilik"))
@@ -1847,6 +1901,22 @@ class GUI(QMainWindow):
                 content_layout.addWidget(consistency_table)
 
         elif method == "Screening":
+            evaluations = details.get("evaluations", {})
+            if isinstance(evaluations, dict) and evaluations:
+                content_layout.addWidget(QLabel("Screening Giris Spreadsheet"))
+                eval_table = self.sensitivity_table_olustur(len(criteria), len(concepts), concepts, criteria)
+                for r_idx, kriter in enumerate(criteria):
+                    row_values = evaluations.get(kriter, {})
+                    if not isinstance(row_values, dict):
+                        continue
+                    for c_idx, concept in enumerate(concepts):
+                        eval_table.setItem(
+                            r_idx,
+                            c_idx,
+                            self.sensitivity_table_item(row_values.get(concept, "")),
+                        )
+                content_layout.addWidget(eval_table)
+
             sum_plus = details.get("sum_plus", [])
             sum_zero = details.get("sum_zero", [])
             sum_minus = details.get("sum_minus", [])
@@ -1873,6 +1943,12 @@ class GUI(QMainWindow):
 
         elif method == "Scoring":
             ratings = details.get("ratings", {}) if isinstance(details.get("ratings"), dict) else {}
+            rating_inputs = (
+                details.get("rating_inputs", {}) if isinstance(details.get("rating_inputs"), dict) else {}
+            )
+            weight_inputs = (
+                details.get("weight_inputs", {}) if isinstance(details.get("weight_inputs"), dict) else {}
+            )
             weighted_scores = (
                 details.get("weighted_scores", {}) if isinstance(details.get("weighted_scores"), dict) else {}
             )
@@ -1886,15 +1962,18 @@ class GUI(QMainWindow):
                 len(row_labels), len(headers), headers, row_labels
             )
             for row, kriter in enumerate(criteria):
-                weight_v = weights[row] if row < len(weights) else ""
+                weight_v = weight_inputs.get(kriter, weights[row] if row < len(weights) else "")
                 scoring_table.setItem(row, 0, self.sensitivity_table_item(weight_v))
                 rating_values = ratings.get(kriter, [])
                 if isinstance(rating_values, dict):
                     rating_values = [rating_values.get(c, "") for c in concepts]
+                rating_input_values = rating_inputs.get(kriter, {})
                 for c_idx, concept in enumerate(concepts):
                     rating_col = 1 + c_idx * 2
                     weighted_col = rating_col + 1
                     rating_v = rating_values[c_idx] if c_idx < len(rating_values) else ""
+                    if isinstance(rating_input_values, dict):
+                        rating_v = rating_input_values.get(concept, rating_v)
                     weighted_list = weighted_scores.get(concept, [])
                     weighted_v = weighted_list[row] if row < len(weighted_list) else ""
                     scoring_table.setItem(row, rating_col, self.sensitivity_table_item(rating_v))
@@ -2042,6 +2121,38 @@ class GUI(QMainWindow):
                 details = profile.get("details", {}) if isinstance(profile.get("details"), dict) else {}
 
                 if method == "AHP":
+                    input_matrices = details.get("input_matrices", {})
+                    if isinstance(input_matrices, dict) and input_matrices:
+                        ws.cell(row=r, column=1, value="AHP Giris Matrisleri")
+                        r += 1
+                        for matrix_key, matrix_rows in input_matrices.items():
+                            if matrix_key == "criteria":
+                                matrix_title = "Kriter x Kriter"
+                                headers = profile.get("criteria", [])
+                            elif matrix_key.startswith("concept::"):
+                                kriter_adi = matrix_key.split("::", 1)[1]
+                                matrix_title = f"{kriter_adi} - Konsept x Konsept"
+                                headers = profile.get("concepts", [])
+                            else:
+                                matrix_title = matrix_key
+                                headers = []
+
+                            ws.cell(row=r, column=1, value=matrix_title)
+                            r += 1
+                            ws.cell(row=r, column=1, value="")
+                            for c_idx, header in enumerate(headers, start=2):
+                                ws.cell(row=r, column=c_idx, value=header)
+                            r += 1
+                            if isinstance(matrix_rows, list):
+                                for row_idx, row_values in enumerate(matrix_rows):
+                                    row_header = headers[row_idx] if row_idx < len(headers) else str(row_idx + 1)
+                                    ws.cell(row=r, column=1, value=row_header)
+                                    if isinstance(row_values, list):
+                                        for c_idx, value in enumerate(row_values, start=2):
+                                            ws.cell(row=r, column=c_idx, value=value)
+                                    r += 1
+                            r += 1
+
                     consistency = details.get("consistency", {})
                     if isinstance(consistency, dict) and consistency:
                         ws.cell(row=r, column=1, value="Tutarlilik")
@@ -2067,12 +2178,30 @@ class GUI(QMainWindow):
 
                 elif method == "Screening":
                     concepts_local = profile.get("concepts", [])
+                    criteria_local = profile.get("criteria", [])
+                    evaluations = details.get("evaluations", {})
                     plus_values = details.get("sum_plus", [])
                     zero_values = details.get("sum_zero", [])
                     minus_values = details.get("sum_minus", [])
                     net_values = profile.get("scores", [])
                     rank_values = profile.get("ranking", [])
                     continue_map = details.get("continue", {}) if isinstance(details.get("continue"), dict) else {}
+
+                    if isinstance(evaluations, dict) and evaluations:
+                        ws.cell(row=r, column=1, value="Screening Giris Spreadsheet")
+                        r += 1
+                        ws.cell(row=r, column=1, value="Kriter")
+                        for c_idx, concept in enumerate(concepts_local, start=2):
+                            ws.cell(row=r, column=c_idx, value=concept)
+                        r += 1
+                        for kriter in criteria_local:
+                            ws.cell(row=r, column=1, value=kriter)
+                            row_values = evaluations.get(kriter, {})
+                            if isinstance(row_values, dict):
+                                for c_idx, concept in enumerate(concepts_local, start=2):
+                                    ws.cell(row=r, column=c_idx, value=row_values.get(concept, ""))
+                            r += 1
+                        r += 1
 
                     ws.cell(row=r, column=1, value="Screening Spreadsheet")
                     r += 1
@@ -2107,6 +2236,12 @@ class GUI(QMainWindow):
                     totals = profile.get("scores", [])
                     rank_values = profile.get("ranking", [])
                     ratings = details.get("ratings", {}) if isinstance(details.get("ratings"), dict) else {}
+                    rating_inputs = (
+                        details.get("rating_inputs", {}) if isinstance(details.get("rating_inputs"), dict) else {}
+                    )
+                    weight_inputs = (
+                        details.get("weight_inputs", {}) if isinstance(details.get("weight_inputs"), dict) else {}
+                    )
                     weighted_scores = (
                         details.get("weighted_scores", {}) if isinstance(details.get("weighted_scores"), dict) else {}
                     )
@@ -2125,13 +2260,20 @@ class GUI(QMainWindow):
 
                     for row_idx, kriter in enumerate(criteria_local):
                         ws.cell(row=r, column=1, value=kriter)
-                        ws.cell(row=r, column=2, value=weights_local[row_idx] if row_idx < len(weights_local) else "")
+                        weight_v = weight_inputs.get(
+                            kriter,
+                            weights_local[row_idx] if row_idx < len(weights_local) else "",
+                        )
+                        ws.cell(row=r, column=2, value=weight_v)
                         rating_values = ratings.get(kriter, [])
                         if isinstance(rating_values, dict):
                             rating_values = [rating_values.get(c_name, "") for c_name in concepts_local]
+                        rating_input_values = rating_inputs.get(kriter, {})
                         c = 3
                         for c_idx, concept in enumerate(concepts_local):
                             rating_v = rating_values[c_idx] if c_idx < len(rating_values) else ""
+                            if isinstance(rating_input_values, dict):
+                                rating_v = rating_input_values.get(concept, rating_v)
                             weighted_list = weighted_scores.get(concept, [])
                             weighted_v = weighted_list[row_idx] if row_idx < len(weighted_list) else ""
                             ws.cell(row=r, column=c, value=rating_v)
