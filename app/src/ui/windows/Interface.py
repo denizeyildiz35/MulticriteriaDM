@@ -56,7 +56,7 @@ class GUI(QMainWindow):
         self.overall_scores_table = None
         self.consistency_table = None
         self.last_ahp_criteria_weights = None
-        self.anasayfa_saves_dir, self.ahp_saves_dir = self.saves_klasorlerini_hazirla()
+        self.anasayfa_saves_dir, self.ahp_saves_dir, self.all_saves_dir = self.saves_klasorlerini_hazirla()
         self.ri_values = self.ri_tablosunu_yukle()
 
         self.setWindowTitle("Multicriteria Decision Support")
@@ -94,7 +94,7 @@ class GUI(QMainWindow):
         self.stacked_widget.addWidget(self.bos_sayfa_olustur())
         self.stacked_widget.addWidget(self.concept_screening_sayfasi_olustur())
         self.stacked_widget.addWidget(self.concept_scoring_sayfasi_olustur())
-        self.stacked_widget.addWidget(self.bos_sayfa_olustur())
+        self.stacked_widget.addWidget(self.duyarlilik_analizi_sayfasi_olustur())
 
         self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
         self.nav_buttons.append(self.menu_butonu_olustur("AHP", 1))
@@ -331,9 +331,11 @@ class GUI(QMainWindow):
         base_saves_dir = project_src / "data" / "saves"
         anasayfa_dir = base_saves_dir / "anasayfa"
         ahp_dir = base_saves_dir / "ahp"
+        all_dir = base_saves_dir / "all"
         anasayfa_dir.mkdir(parents=True, exist_ok=True)
         ahp_dir.mkdir(parents=True, exist_ok=True)
-        return anasayfa_dir, ahp_dir
+        all_dir.mkdir(parents=True, exist_ok=True)
+        return anasayfa_dir, ahp_dir, all_dir
 
     def ri_tablosunu_yukle(self):
         ri_path = Path(__file__).resolve().parents[2] / "data" / "AHP_RI.json"
@@ -1381,6 +1383,220 @@ class GUI(QMainWindow):
             return
 
         self.concept_scoring_hesapla()
+
+    def duyarlilik_analizi_sayfasi_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(10)
+
+        layout.addStretch()
+
+        action_row = QHBoxLayout()
+        action_row.setContentsMargins(0, 0, 0, 0)
+        action_row.setSpacing(6)
+
+        self.all_load_button = QPushButton("Yukle")
+        self.all_load_button.setObjectName("mini_action_button")
+        self.all_load_button.clicked.connect(self.tum_verileri_yukle)
+
+        self.all_save_button = QPushButton("Kaydet")
+        self.all_save_button.setObjectName("mini_action_button")
+        self.all_save_button.clicked.connect(self.tum_verileri_kaydet)
+
+        action_row.addStretch()
+        action_row.addWidget(self.all_load_button)
+        action_row.addWidget(self.all_save_button)
+        layout.addLayout(action_row)
+
+        return page
+
+    def concept_screening_verilerini_topla(self):
+        evaluations = {}
+        for kriter_adi in self.concept_screening_current_kriterler:
+            evaluations[kriter_adi] = {}
+            for konsept_adi in self.concept_screening_current_konseptler:
+                combo = self.concept_screening_eval_combos.get((kriter_adi, konsept_adi))
+                evaluations[kriter_adi][konsept_adi] = combo.currentText() if combo else "0"
+
+        continue_values = {}
+        for konsept_adi in self.concept_screening_current_konseptler:
+            combo = self.concept_screening_continue_combos.get(konsept_adi)
+            continue_values[konsept_adi] = combo.currentText() if combo else "Yes"
+
+        return {"evaluations": evaluations, "continue": continue_values}
+
+    def concept_screening_verilerini_uygula(self, data):
+        if not isinstance(data, dict):
+            return
+
+        evaluations = data.get("evaluations", {})
+        continue_values = data.get("continue", {})
+
+        if isinstance(evaluations, dict):
+            for kriter_adi in self.concept_screening_current_kriterler:
+                row = evaluations.get(kriter_adi, {})
+                if not isinstance(row, dict):
+                    continue
+                for konsept_adi in self.concept_screening_current_konseptler:
+                    combo = self.concept_screening_eval_combos.get((kriter_adi, konsept_adi))
+                    value = row.get(konsept_adi)
+                    if combo is not None and value in {"+", "0", "-"}:
+                        combo.setCurrentText(value)
+
+        if isinstance(continue_values, dict):
+            for konsept_adi in self.concept_screening_current_konseptler:
+                combo = self.concept_screening_continue_combos.get(konsept_adi)
+                value = continue_values.get(konsept_adi)
+                if combo is not None and isinstance(value, str):
+                    idx = combo.findText(value)
+                    if idx >= 0:
+                        combo.setCurrentIndex(idx)
+
+        self.concept_screening_hesapla()
+
+    def concept_scoring_verilerini_topla(self):
+        weights = {}
+        ratings = {}
+
+        for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+            weight_item = self.concept_scoring_table.item(row, 0) if self.concept_scoring_table else None
+            weights[kriter_adi] = weight_item.text().strip() if weight_item else ""
+
+            ratings[kriter_adi] = {}
+            for concept_index, konsept_adi in enumerate(self.concept_scoring_current_konseptler):
+                rating_col = 1 + concept_index * 2
+                rating_item = self.concept_scoring_table.item(row, rating_col) if self.concept_scoring_table else None
+                ratings[kriter_adi][konsept_adi] = rating_item.text().strip() if rating_item else ""
+
+        continue_values = {}
+        for konsept_adi in self.concept_scoring_current_konseptler:
+            combo = self.concept_scoring_continue_combos.get(konsept_adi)
+            continue_values[konsept_adi] = combo.currentText() if combo else "Yes"
+
+        return {"weights": weights, "ratings": ratings, "continue": continue_values}
+
+    def concept_scoring_verilerini_uygula(self, data):
+        if not isinstance(data, dict) or self.concept_scoring_table is None:
+            return
+
+        weights = data.get("weights", {})
+        ratings = data.get("ratings", {})
+        continue_values = data.get("continue", {})
+
+        table = self.concept_scoring_table
+        table.blockSignals(True)
+        self.concept_scoring_sync_in_progress = True
+        try:
+            if isinstance(weights, dict):
+                for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+                    value = weights.get(kriter_adi)
+                    if value is not None:
+                        self.concept_scoring_set_item(row, 0, str(value), editable=True)
+
+            if isinstance(ratings, dict):
+                for row, kriter_adi in enumerate(self.concept_scoring_current_kriterler):
+                    row_values = ratings.get(kriter_adi, {})
+                    if not isinstance(row_values, dict):
+                        continue
+                    for concept_index, konsept_adi in enumerate(self.concept_scoring_current_konseptler):
+                        value = row_values.get(konsept_adi)
+                        if value is None:
+                            continue
+                        rating_col = 1 + concept_index * 2
+                        self.concept_scoring_set_item(row, rating_col, str(value), editable=True)
+
+            if isinstance(continue_values, dict):
+                for konsept_adi in self.concept_scoring_current_konseptler:
+                    combo = self.concept_scoring_continue_combos.get(konsept_adi)
+                    value = continue_values.get(konsept_adi)
+                    if combo is not None and isinstance(value, str):
+                        idx = combo.findText(value)
+                        if idx >= 0:
+                            combo.setCurrentIndex(idx)
+        finally:
+            self.concept_scoring_sync_in_progress = False
+            table.blockSignals(False)
+
+        self.concept_scoring_hesapla()
+
+    def tum_verileri_kaydet(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Tum Sayfalari Kaydet",
+            str(self.all_saves_dir / "tum_sayfalar.json"),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        if not path.lower().endswith(".json"):
+            path = path + ".json"
+
+        payload = {
+            "konseptler": self.bolum_isimlerini_al(self.konsept_state),
+            "kriterler": self.bolum_isimlerini_al(self.kriter_state),
+            "ahp": {
+                "matrisler": self.ahp_matrislerini_topla(),
+                "criteria_weights": self.last_ahp_criteria_weights,
+            },
+            "concept_screening": self.concept_screening_verilerini_topla(),
+            "concept_scoring": self.concept_scoring_verilerini_topla(),
+        }
+
+        try:
+            with open(path, "w", encoding="utf-8") as file:
+                json.dump(payload, file, ensure_ascii=False, indent=2)
+        except Exception as exc:
+            QMessageBox.critical(self, "Kaydetme Hatasi", f"Tum veri kaydedilemedi.\n{exc}")
+
+    def tum_verileri_yukle(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Tum Sayfalari Yukle",
+            str(self.all_saves_dir),
+            "JSON Files (*.json)",
+        )
+        if not path:
+            return
+
+        try:
+            with open(path, "r", encoding="utf-8") as file:
+                payload = json.load(file)
+        except Exception as exc:
+            QMessageBox.critical(self, "Yukleme Hatasi", f"Tum veri dosyasi okunamadi.\n{exc}")
+            return
+
+        konseptler = payload.get("konseptler", [])
+        kriterler = payload.get("kriterler", [])
+        if not isinstance(konseptler, list) or not isinstance(kriterler, list):
+            QMessageBox.warning(
+                self,
+                "Gecersiz JSON",
+                "JSON formati gecersiz. 'konseptler' ve 'kriterler' list olmalidir.",
+            )
+            return
+
+        self.anasayfa_verilerini_uygula(konseptler, kriterler)
+
+        ahp_data = payload.get("ahp", {})
+        if isinstance(ahp_data, dict):
+            matrisler = ahp_data.get("matrisler", {})
+            if isinstance(matrisler, dict):
+                self.ahp_matrislerini_uygula(matrisler)
+
+            criteria_weights = ahp_data.get("criteria_weights")
+            if isinstance(criteria_weights, dict):
+                parsed_weights = {}
+                for key, value in criteria_weights.items():
+                    try:
+                        parsed_weights[str(key)] = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                self.last_ahp_criteria_weights = parsed_weights if parsed_weights else None
+
+        self.concept_screening_verilerini_uygula(payload.get("concept_screening", {}))
+        self.concept_scoring_verilerini_uygula(payload.get("concept_scoring", {}))
 
     def baslik_sayfasi_olustur(self, title_text):
         page = QWidget()
