@@ -59,6 +59,16 @@ class GUI(QMainWindow):
         self.ahp_tables_layout = None
         self.ahp_table_refs = {}
         self.ahp_table_sync_in_progress = False
+        self.topsis_table = None
+        self.topsis_info_label = None
+        self.topsis_weights_table = None
+        self.topsis_weight_sync_in_progress = False
+        self.topsis_table_sync_in_progress = False
+        self.topsis_current_kriterler = []
+        self.topsis_current_konseptler = []
+        self.topsis_criterion_type_combos = {}
+        self.topsis_scores_table = None
+        self.topsis_ideals_table = None
         self.criteria_weights_table = None
         self.overall_scores_table = None
         self.consistency_table = None
@@ -108,15 +118,17 @@ class GUI(QMainWindow):
     def sayfalari_olustur(self, top_bar_layout):
         self.stacked_widget.addWidget(self.ana_sayfa_olustur())
         self.stacked_widget.addWidget(self.ahp_sayfasi_olustur())
+        self.stacked_widget.addWidget(self.topsis_sayfasi_olustur())
         self.stacked_widget.addWidget(self.concept_screening_sayfasi_olustur())
         self.stacked_widget.addWidget(self.concept_scoring_sayfasi_olustur())
         self.stacked_widget.addWidget(self.duyarlilik_analizi_sayfasi_olustur())
 
         self.nav_buttons.append(self.menu_butonu_olustur("Ana Sayfa", 0))
         self.nav_buttons.append(self.menu_butonu_olustur("AHP", 1))
-        self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 2))
-        self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 3))
-        self.nav_buttons.append(self.menu_butonu_olustur("Duyarlilik Analizi", 4))
+        self.nav_buttons.append(self.menu_butonu_olustur("TOPSIS", 2))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Screening", 3))
+        self.nav_buttons.append(self.menu_butonu_olustur("Concept Scoring", 4))
+        self.nav_buttons.append(self.menu_butonu_olustur("Duyarlilik Analizi", 5))
 
         for button in self.nav_buttons:
             top_bar_layout.addWidget(button)
@@ -127,6 +139,7 @@ class GUI(QMainWindow):
             self.bolum_isimlerini_al(self.kriter_state),
         )
         self.ahp_tablolari_guncelle()
+        self.topsis_tablosu_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
         self.sensitivity_ui_guncelle()
@@ -276,6 +289,7 @@ class GUI(QMainWindow):
                 self.bolum_isimlerini_al(self.kriter_state),
             )
             self.ahp_tablolari_guncelle()
+            self.topsis_tablosu_guncelle()
             self.concept_screening_tablosu_guncelle()
             self.concept_scoring_tablosu_guncelle()
 
@@ -326,6 +340,7 @@ class GUI(QMainWindow):
             self.bolum_isimlerini_al(self.kriter_state),
         )
         self.ahp_tablolari_guncelle()
+        self.topsis_tablosu_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
 
@@ -430,6 +445,7 @@ class GUI(QMainWindow):
 
         self.yapisal_degisim_kontrolu_ve_profilleri_sifirla(konseptler, kriterler)
         self.ahp_tablolari_guncelle()
+        self.topsis_tablosu_guncelle()
         self.concept_screening_tablosu_guncelle()
         self.concept_scoring_tablosu_guncelle()
 
@@ -569,6 +585,502 @@ class GUI(QMainWindow):
 
         layout.addWidget(splitter, 1)
         return page
+
+    def topsis_sayfasi_olustur(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(10)
+
+        title = QLabel("TOPSIS")
+        title.setObjectName("page_title")
+        subtitle = QLabel("Satirlar konseptler, sutunlar kriterler olacak sekilde verileri girin.")
+        subtitle.setObjectName("page_subtitle")
+
+        card = QFrame()
+        card.setObjectName("matrix_card")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(14, 14, 14, 14)
+        card_layout.setSpacing(8)
+
+        self.topsis_info_label = QLabel("Spreadsheet icin Ana Sayfa'da en az 1 konsept ve 1 kriter ekleyin.")
+        self.topsis_info_label.setObjectName("ahp_info")
+        self.topsis_info_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.topsis_table = QTableWidget(0, 0)
+        self.topsis_table.setObjectName("matrix_table")
+        self.topsis_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.topsis_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        self.topsis_table.verticalHeader().setDefaultSectionSize(34)
+        self.topsis_table.horizontalHeader().setMinimumSectionSize(80)
+        self.topsis_table.setMinimumHeight(420)
+        self.topsis_table.itemChanged.connect(self.topsis_veri_hucre_degisti)
+
+        card_layout.addWidget(self.topsis_info_label)
+        card_layout.addWidget(self.topsis_table, 1)
+
+        side_panel = QFrame()
+        side_panel.setObjectName("topsis_side_panel")
+        side_panel.setMinimumWidth(290)
+        side_layout = QVBoxLayout(side_panel)
+        side_layout.setContentsMargins(10, 10, 10, 10)
+        side_layout.setSpacing(8)
+
+        weight_card = QFrame()
+        weight_card.setObjectName("matrix_card")
+        weight_layout = QVBoxLayout(weight_card)
+        weight_layout.setContentsMargins(14, 14, 14, 14)
+        weight_layout.setSpacing(8)
+
+        weight_title = QLabel("Kriter Agirliklari")
+        weight_title.setObjectName("matrix_title")
+
+        self.topsis_weights_table = QTableWidget(0, 2)
+        self.topsis_weights_table.setObjectName("matrix_table")
+        self.topsis_weights_table.setHorizontalHeaderLabels(["Agirlik", "Normalize Agirlik"])
+        self.topsis_weights_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.topsis_weights_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        self.topsis_weights_table.verticalHeader().setDefaultSectionSize(34)
+        self.topsis_weights_table.setMinimumHeight(220)
+        self.topsis_weights_table.itemChanged.connect(self.topsis_agirlik_hucre_degisti)
+
+        result_title = QLabel("TOPSIS Sonuclari")
+        result_title.setObjectName("side_table_title")
+        self.topsis_scores_table = self.side_table_olustur(
+            ["Alternatif", "S+", "S-", "C*", "Rank"],
+            5,
+        )
+        self.topsis_scores_table.setMinimumHeight(180)
+
+        ideals_title = QLabel("Ideal Cozumler")
+        ideals_title.setObjectName("side_table_title")
+        self.topsis_ideals_table = self.side_table_olustur(["Kriter", "A+", "A-"], 3)
+        self.topsis_ideals_table.setMinimumHeight(160)
+
+        self.topsis_pull_button = QPushButton("AHP'den Agirlik Al")
+        self.topsis_pull_button.setObjectName("concept_scoring_pull_button")
+        self.topsis_pull_button.clicked.connect(self.topsis_ahpden_agirliklari_cek)
+        self.topsis_pull_button.setMinimumHeight(34)
+
+        weight_layout.addWidget(weight_title)
+        weight_layout.addWidget(self.topsis_weights_table, 1)
+
+        side_action_row = QHBoxLayout()
+        side_action_row.setContentsMargins(0, 0, 0, 0)
+        side_action_row.setSpacing(6)
+        side_action_row.addStretch()
+        side_action_row.addWidget(self.topsis_pull_button)
+        side_layout.addWidget(result_title)
+        side_layout.addWidget(self.topsis_scores_table)
+        side_layout.addWidget(ideals_title)
+        side_layout.addWidget(self.topsis_ideals_table)
+        side_layout.addStretch()
+        side_layout.addLayout(side_action_row)
+
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+        left_layout.setSpacing(10)
+        left_layout.addWidget(card, 1)
+        left_layout.addWidget(weight_card, 0)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setObjectName("topsis_splitter")
+        splitter.setChildrenCollapsible(False)
+        splitter.addWidget(left_panel)
+        splitter.addWidget(side_panel)
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([1000, 320])
+
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
+        layout.addWidget(splitter, 1)
+        return page
+
+    def topsis_tablosu_guncelle(self):
+        if self.topsis_table is None:
+            return
+
+        concepts = self.bolum_isimlerini_al(self.konsept_state) if self.konsept_state else []
+        criteria = self.bolum_isimlerini_al(self.kriter_state) if self.kriter_state else []
+
+        old_values = {}
+        old_weight_values = {}
+        old_criterion_types = {}
+        for row, concept_name in enumerate(self.topsis_current_konseptler):
+            for col, kriter_adi in enumerate(self.topsis_current_kriterler):
+                item = self.topsis_table.item(row, col)
+                old_values[(concept_name, kriter_adi)] = item.text().strip() if item else ""
+
+        if self.topsis_weights_table is not None:
+            for row, kriter_adi in enumerate(self.topsis_current_kriterler):
+                item = self.topsis_weights_table.item(row, 0)
+                old_weight_values[kriter_adi] = item.text().strip() if item else ""
+
+        for kriter_adi in self.topsis_current_kriterler:
+            combo = self.topsis_criterion_type_combos.get(kriter_adi)
+            old_criterion_types[kriter_adi] = combo.currentText() if combo is not None else "Profit"
+
+        self.topsis_current_konseptler = concepts
+        self.topsis_current_kriterler = criteria
+        self.topsis_criterion_type_combos = {}
+
+        self.topsis_table.blockSignals(True)
+        self.topsis_table_sync_in_progress = True
+        try:
+            self.topsis_table.clear()
+            if not concepts or not criteria:
+                self.topsis_table.setRowCount(0)
+                self.topsis_table.setColumnCount(0)
+                if self.topsis_info_label is not None:
+                    self.topsis_info_label.setVisible(True)
+            else:
+                if self.topsis_info_label is not None:
+                    self.topsis_info_label.setVisible(False)
+
+                type_row = len(concepts)
+                row_labels = concepts + ["Kriter Tipi"]
+                self.topsis_table.setRowCount(len(row_labels))
+                self.topsis_table.setColumnCount(len(criteria))
+                self.topsis_table.setVerticalHeaderLabels(row_labels)
+                self.topsis_table.setHorizontalHeaderLabels(criteria)
+
+                for row, concept_name in enumerate(concepts):
+                    for col, kriter_adi in enumerate(criteria):
+                        self.topsis_set_item(row, col, old_values.get((concept_name, kriter_adi), ""))
+
+                for col, kriter_adi in enumerate(criteria):
+                    combo = QComboBox()
+                    combo.setObjectName("concept_scoring_continue_combo")
+                    combo.addItems(["Profit", "Cost"])
+                    combo.setCurrentText(old_criterion_types.get(kriter_adi, "Profit"))
+                    combo.currentTextChanged.connect(
+                        lambda _text, k=kriter_adi: self.topsis_kriter_tipi_degisti(k)
+                    )
+                    self.topsis_table.setCellWidget(type_row, col, combo)
+                    self.topsis_criterion_type_combos[kriter_adi] = combo
+        finally:
+            self.topsis_table_sync_in_progress = False
+            self.topsis_table.blockSignals(False)
+
+        self.topsis_agirlik_tablosu_guncelle(old_weight_values)
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
+    def topsis_agirlik_tablosu_guncelle(self, old_weight_values=None):
+        if self.topsis_weights_table is None:
+            return
+        if old_weight_values is None:
+            old_weight_values = {}
+
+        criteria = self.topsis_current_kriterler
+        table = self.topsis_weights_table
+        table.blockSignals(True)
+        self.topsis_weight_sync_in_progress = True
+        try:
+            table.clear()
+            table.setRowCount(len(criteria))
+            table.setColumnCount(2)
+            table.setVerticalHeaderLabels(criteria)
+            table.setHorizontalHeaderLabels(["Agirlik", "Normalize Agirlik"])
+
+            for row, kriter_adi in enumerate(criteria):
+                self.topsis_agirlik_set_item(row, 0, old_weight_values.get(kriter_adi, ""), editable=True)
+                self.topsis_agirlik_set_item(row, 1, "0", editable=False)
+        finally:
+            self.topsis_weight_sync_in_progress = False
+            table.blockSignals(False)
+
+        self.topsis_agirliklari_normallestir()
+
+    def topsis_agirlik_set_item(self, row, col, text, editable):
+        if self.topsis_weights_table is None:
+            return
+        item = self.topsis_weights_table.item(row, col)
+        if item is None:
+            item = QTableWidgetItem()
+            self.topsis_weights_table.setItem(row, col, item)
+        item.setText(str(text))
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        if editable:
+            item.setFlags(
+                Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+                | Qt.ItemFlag.ItemIsEditable
+            )
+        else:
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+
+    def topsis_agirlik_hucre_degisti(self, item):
+        if self.topsis_weight_sync_in_progress or item is None:
+            return
+        if item.column() != 0:
+            return
+        self.topsis_agirliklari_normallestir()
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
+    def topsis_agirliklari_normallestir(self):
+        if self.topsis_weights_table is None:
+            return
+        row_count = self.topsis_weights_table.rowCount()
+        if row_count == 0:
+            return
+
+        raw_values = [self.topsis_sayiya_cevir(self.topsis_weights_table.item(row, 0)) for row in range(row_count)]
+        total = sum(raw_values)
+
+        table = self.topsis_weights_table
+        table.blockSignals(True)
+        self.topsis_weight_sync_in_progress = True
+        try:
+            for row, value in enumerate(raw_values):
+                normalized = (value / total) if total > 0 else 0.0
+                self.topsis_agirlik_set_item(row, 1, self.ondalik_yaz(normalized, 6), editable=False)
+        finally:
+            self.topsis_weight_sync_in_progress = False
+            table.blockSignals(False)
+
+    def topsis_veri_hucre_degisti(self, _item):
+        if self.topsis_table_sync_in_progress:
+            return
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
+    def topsis_kriter_tipi_degisti(self, _kriter):
+        if self.topsis_table_sync_in_progress:
+            return
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
+    def topsis_kriter_tiplerini_al(self):
+        types = {}
+        for kriter_adi in self.topsis_current_kriterler:
+            combo = self.topsis_criterion_type_combos.get(kriter_adi)
+            current = combo.currentText() if combo is not None else "Profit"
+            types[kriter_adi] = "Cost" if current == "Cost" else "Profit"
+        return types
+
+    def topsis_sonuc_panellerini_temizle(self):
+        for table in (self.topsis_scores_table, self.topsis_ideals_table):
+            if table is not None:
+                table.setRowCount(0)
+
+    def topsis_hesabi_calistir(self, profil_kaydet=False, show_errors=False):
+        concepts = self.topsis_current_konseptler
+        criteria = self.topsis_current_kriterler
+        if not concepts or not criteria or self.topsis_table is None or self.topsis_weights_table is None:
+            self.topsis_sonuc_panellerini_temizle()
+            return None
+
+        matrix = []
+        for row in range(len(concepts)):
+            matrix_row = []
+            for col in range(len(criteria)):
+                matrix_row.append(self.topsis_sayiya_cevir(self.topsis_table.item(row, col)))
+            matrix.append(matrix_row)
+
+        weights = [self.topsis_sayiya_cevir(self.topsis_weights_table.item(row, 1)) for row in range(len(criteria))]
+        weight_total = sum(weights)
+        if weight_total <= 0:
+            self.topsis_sonuc_panellerini_temizle()
+            if show_errors:
+                QMessageBox.warning(
+                    self,
+                    "TOPSIS Agirlik Hatasi",
+                    "TOPSIS icin normalize agirliklarin toplami 0'dan buyuk olmalidir.",
+                )
+            return None
+        weights = [value / weight_total for value in weights]
+
+        column_norms = []
+        for col in range(len(criteria)):
+            column_sum = 0.0
+            for row in range(len(concepts)):
+                value = matrix[row][col]
+                column_sum += value * value
+            column_norms.append(column_sum ** 0.5)
+
+        normalized = []
+        for row in range(len(concepts)):
+            normalized_row = []
+            for col in range(len(criteria)):
+                divisor = column_norms[col]
+                normalized_row.append(matrix[row][col] / divisor if divisor > 0 else 0.0)
+            normalized.append(normalized_row)
+
+        weighted = []
+        for row in range(len(concepts)):
+            weighted_row = []
+            for col in range(len(criteria)):
+                weighted_row.append(normalized[row][col] * weights[col])
+            weighted.append(weighted_row)
+
+        criterion_types = self.topsis_kriter_tiplerini_al()
+        ideal_plus = []
+        ideal_minus = []
+        for col, kriter_adi in enumerate(criteria):
+            col_values = [weighted[row][col] for row in range(len(concepts))]
+            if criterion_types.get(kriter_adi) == "Cost":
+                ideal_plus.append(min(col_values) if col_values else 0.0)
+                ideal_minus.append(max(col_values) if col_values else 0.0)
+            else:
+                ideal_plus.append(max(col_values) if col_values else 0.0)
+                ideal_minus.append(min(col_values) if col_values else 0.0)
+
+        s_plus = []
+        s_minus = []
+        closeness = []
+        for row in range(len(concepts)):
+            plus_sum = 0.0
+            minus_sum = 0.0
+            for col in range(len(criteria)):
+                plus_diff = weighted[row][col] - ideal_plus[col]
+                minus_diff = weighted[row][col] - ideal_minus[col]
+                plus_sum += plus_diff * plus_diff
+                minus_sum += minus_diff * minus_diff
+            plus_distance = plus_sum ** 0.5
+            minus_distance = minus_sum ** 0.5
+            denom = plus_distance + minus_distance
+            c_star = minus_distance / denom if denom > 0 else 0.0
+            s_plus.append(plus_distance)
+            s_minus.append(minus_distance)
+            closeness.append(c_star)
+
+        unique_scores = sorted(set(closeness), reverse=True)
+        rank_map = {score: idx + 1 for idx, score in enumerate(unique_scores)}
+        ranks = [rank_map[score] for score in closeness]
+
+        self.topsis_sonuc_tablolarini_doldur(
+            criteria=criteria,
+            concepts=concepts,
+            ideal_plus=ideal_plus,
+            ideal_minus=ideal_minus,
+            s_plus=s_plus,
+            s_minus=s_minus,
+            closeness=closeness,
+            ranks=ranks,
+        )
+
+        if profil_kaydet:
+            self.profil_kaydet(
+                method="TOPSIS",
+                criteria=criteria,
+                concepts=concepts,
+                weights=weights,
+                scores=closeness,
+                ranking=ranks,
+                details={
+                    "criterion_types": criterion_types,
+                    "ideal_plus": ideal_plus,
+                    "ideal_minus": ideal_minus,
+                    "s_plus": s_plus,
+                    "s_minus": s_minus,
+                },
+            )
+
+        return {
+            "weights": weights,
+            "criterion_types": criterion_types,
+            "ideal_plus": ideal_plus,
+            "ideal_minus": ideal_minus,
+            "s_plus": s_plus,
+            "s_minus": s_minus,
+            "closeness": closeness,
+            "ranks": ranks,
+        }
+
+    def topsis_sonuc_tablolarini_doldur(
+        self,
+        criteria,
+        concepts,
+        ideal_plus,
+        ideal_minus,
+        s_plus,
+        s_minus,
+        closeness,
+        ranks,
+    ):
+        self.topsis_sonuc_panellerini_temizle()
+        if self.topsis_scores_table is not None:
+            self.topsis_scores_table.setRowCount(len(concepts))
+            for row, concept in enumerate(concepts):
+                self.topsis_scores_table.setItem(row, 0, self.topsis_side_item(concept))
+                self.topsis_scores_table.setItem(row, 1, self.topsis_side_item(self.ondalik_yaz(s_plus[row])))
+                self.topsis_scores_table.setItem(row, 2, self.topsis_side_item(self.ondalik_yaz(s_minus[row])))
+                self.topsis_scores_table.setItem(row, 3, self.topsis_side_item(self.ondalik_yaz(closeness[row])))
+                self.topsis_scores_table.setItem(row, 4, self.topsis_side_item(str(ranks[row])))
+
+        if self.topsis_ideals_table is not None:
+            self.topsis_ideals_table.setRowCount(len(criteria))
+            for row, kriter in enumerate(criteria):
+                self.topsis_ideals_table.setItem(row, 0, self.topsis_side_item(kriter))
+                self.topsis_ideals_table.setItem(row, 1, self.topsis_side_item(self.ondalik_yaz(ideal_plus[row])))
+                self.topsis_ideals_table.setItem(row, 2, self.topsis_side_item(self.ondalik_yaz(ideal_minus[row])))
+
+    def topsis_side_item(self, value):
+        item = QTableWidgetItem("" if value is None else str(value))
+        item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
+        return item
+
+    def topsis_ahpden_agirliklari_cek(self):
+        if self.last_ahp_criteria_weights is None:
+            QMessageBox.warning(self, "AHP Gerekli", "Lutfen once AHP hesabini calistirin!")
+            return
+
+        if self.topsis_weights_table is None or not self.topsis_current_kriterler:
+            return
+
+        matched = 0
+        self.topsis_weight_sync_in_progress = True
+        self.topsis_weights_table.blockSignals(True)
+        try:
+            for row, kriter_adi in enumerate(self.topsis_current_kriterler):
+                value = self.last_ahp_criteria_weights.get(kriter_adi)
+                if value is None:
+                    continue
+                self.topsis_agirlik_set_item(
+                    row,
+                    0,
+                    self.ondalik_yaz(value, 6),
+                    editable=True,
+                )
+                matched += 1
+        finally:
+            self.topsis_weights_table.blockSignals(False)
+            self.topsis_weight_sync_in_progress = False
+
+        if matched == 0:
+            QMessageBox.warning(
+                self,
+                "AHP Agirligi Bulunamadi",
+                "AHP sonucunda mevcut kriterlerle eslesen agirlik bulunamadi.",
+            )
+            return
+        self.topsis_agirliklari_normallestir()
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
+    def topsis_sayiya_cevir(self, item):
+        text = item.text().strip() if item else ""
+        if not text:
+            return 0.0
+
+        parsed = self.ahp_deger_coz(text)
+        if parsed is not None:
+            return parsed
+
+        try:
+            return float(text.replace(",", "."))
+        except ValueError:
+            return 0.0
+
+    def topsis_set_item(self, row, col, text):
+        if self.topsis_table is None:
+            return
+        item = self.topsis_table.item(row, col)
+        if item is None:
+            item = QTableWidgetItem("")
+            item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.topsis_table.setItem(row, col, item)
+        item.setText(str(text))
 
     def side_table_olustur(self, headers, column_count):
         table = QTableWidget(0, column_count)
@@ -2411,6 +2923,83 @@ class GUI(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Excel Kayit Hatasi", f"Dosya kaydedilemedi.\n{exc}")
 
+    def topsis_verilerini_topla(self):
+        matrix = {}
+        weights = {}
+        criterion_types = {}
+        if self.topsis_table is None:
+            return {"matrix": matrix, "weights": weights, "criterion_types": criterion_types}
+
+        for row, concept_name in enumerate(self.topsis_current_konseptler):
+            matrix[concept_name] = {}
+            for col, kriter_adi in enumerate(self.topsis_current_kriterler):
+                item = self.topsis_table.item(row, col)
+                matrix[concept_name][kriter_adi] = item.text().strip() if item else ""
+
+        if self.topsis_weights_table is not None:
+            for row, kriter_adi in enumerate(self.topsis_current_kriterler):
+                item = self.topsis_weights_table.item(row, 0)
+                weights[kriter_adi] = item.text().strip() if item else ""
+
+        criterion_types = self.topsis_kriter_tiplerini_al()
+        return {"matrix": matrix, "weights": weights, "criterion_types": criterion_types}
+
+    def topsis_verilerini_uygula(self, data):
+        if not isinstance(data, dict) or self.topsis_table is None:
+            return
+
+        matrix = data.get("matrix", {})
+        weights = data.get("weights", {})
+        criterion_types = data.get("criterion_types", {})
+        if not isinstance(matrix, dict):
+            matrix = {}
+        if not isinstance(weights, dict):
+            weights = {}
+        if not isinstance(criterion_types, dict):
+            criterion_types = {}
+
+        self.topsis_table.blockSignals(True)
+        self.topsis_table_sync_in_progress = True
+        try:
+            for row, concept_name in enumerate(self.topsis_current_konseptler):
+                row_values = matrix.get(concept_name, {})
+                if not isinstance(row_values, dict):
+                    continue
+                for col, kriter_adi in enumerate(self.topsis_current_kriterler):
+                    value = row_values.get(kriter_adi)
+                    if value is not None:
+                        self.topsis_set_item(row, col, str(value))
+        finally:
+            self.topsis_table_sync_in_progress = False
+            self.topsis_table.blockSignals(False)
+
+        if self.topsis_weights_table is not None:
+            self.topsis_weights_table.blockSignals(True)
+            self.topsis_weight_sync_in_progress = True
+            try:
+                for row, kriter_adi in enumerate(self.topsis_current_kriterler):
+                    value = weights.get(kriter_adi)
+                    if value is not None:
+                        self.topsis_agirlik_set_item(row, 0, str(value), editable=True)
+            finally:
+                self.topsis_weight_sync_in_progress = False
+                self.topsis_weights_table.blockSignals(False)
+
+        self.topsis_table_sync_in_progress = True
+        try:
+            for kriter_adi in self.topsis_current_kriterler:
+                combo = self.topsis_criterion_type_combos.get(kriter_adi)
+                value = criterion_types.get(kriter_adi)
+                if combo is not None and value in {"Cost", "Profit"}:
+                    idx = combo.findText(value)
+                    if idx >= 0:
+                        combo.setCurrentIndex(idx)
+        finally:
+            self.topsis_table_sync_in_progress = False
+
+        self.topsis_agirliklari_normallestir()
+        self.topsis_hesabi_calistir(profil_kaydet=False, show_errors=False)
+
     def concept_screening_verilerini_topla(self):
         evaluations = {}
         for kriter_adi in self.concept_screening_current_kriterler:
@@ -2540,6 +3129,7 @@ class GUI(QMainWindow):
                 "matrisler": self.ahp_matrislerini_topla(),
                 "criteria_weights": self.last_ahp_criteria_weights,
             },
+            "topsis": self.topsis_verilerini_topla(),
             "concept_screening": self.concept_screening_verilerini_topla(),
             "concept_scoring": self.concept_scoring_verilerini_topla(),
             "sensitivity_profiles": self.sensitivity_profiles,
@@ -2608,6 +3198,7 @@ class GUI(QMainWindow):
                         agirlik_yazi = self.ondalik_yaz(agirlik, 6) if agirlik is not None else ""
                         self.criteria_weights_table.setItem(row, 1, QTableWidgetItem(agirlik_yazi))
 
+        self.topsis_verilerini_uygula(payload.get("topsis", {}))
         self.concept_screening_verilerini_uygula(payload.get("concept_screening", {}))
         self.concept_scoring_verilerini_uygula(payload.get("concept_scoring", {}))
 
@@ -2650,10 +3241,12 @@ class GUI(QMainWindow):
         for idx, button in enumerate(self.nav_buttons):
             button.setChecked(idx == index)
         if index == 2:
-            self.concept_screening_tablosu_guncelle()
+            self.topsis_tablosu_guncelle()
         if index == 3:
-            self.concept_scoring_tablosu_guncelle()
+            self.concept_screening_tablosu_guncelle()
         if index == 4:
+            self.concept_scoring_tablosu_guncelle()
+        if index == 5:
             self.sensitivity_ui_guncelle()
 
     def stilleri_uygula(self):
@@ -2800,6 +3393,21 @@ class GUI(QMainWindow):
             }
 
             #ahp_splitter::handle:hover {
+                background: #2a3558;
+            }
+
+            #topsis_side_panel {
+                background: #141824;
+                border: 1px solid #1c2230;
+                border-radius: 12px;
+            }
+
+            #topsis_splitter::handle {
+                background: #1c2230;
+                width: 6px;
+            }
+
+            #topsis_splitter::handle:hover {
                 background: #2a3558;
             }
 
