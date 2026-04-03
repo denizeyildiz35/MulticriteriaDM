@@ -609,10 +609,13 @@ class GUI(QMainWindow):
 
         self.topsis_table = QTableWidget(0, 0)
         self.topsis_table.setObjectName("matrix_table")
-        self.topsis_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.topsis_table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        self.topsis_table.horizontalHeader().setDefaultSectionSize(140)
         self.topsis_table.verticalHeader().setSectionResizeMode(QHeaderView.Fixed)
         self.topsis_table.verticalHeader().setDefaultSectionSize(34)
         self.topsis_table.horizontalHeader().setMinimumSectionSize(80)
+        self.topsis_table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.topsis_table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.topsis_table.setMinimumHeight(420)
         self.topsis_table.itemChanged.connect(self.topsis_veri_hucre_degisti)
 
