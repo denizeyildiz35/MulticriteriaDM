@@ -1,0 +1,876 @@
+{
+  "konseptler": [
+    "A1_Zincir_Kilit",
+    "A2_Karabina",
+    "A3_Vakumlu_Disk",
+    "A4_Kemer",
+    "A5_Kablo"
+  ],
+  "kriterler": [
+    "Boyut",
+    "Aksesuarlik",
+    "Agirlik",
+    "Kullanim_Kolayligi",
+    "Guvenlik",
+    "Estetik",
+    "Uretim_Kolayligi",
+    "Maliyet",
+    "Kablo_Dayanikliligi",
+    "Kilit_Dayanikliligi",
+    "Kapasite"
+  ],
+  "ahp": {
+    "matrisler": {
+      "concept::Boyut": [
+        [
+          "1",
+          "1/2",
+          "2",
+          "6",
+          "3"
+        ],
+        [
+          "2",
+          "1",
+          "4",
+          "7",
+          "5"
+        ],
+        [
+          "1/2",
+          "1/4",
+          "1",
+          "4",
+          "3"
+        ],
+        [
+          "1/6",
+          "1/7",
+          "1/4",
+          "1",
+          "1/2"
+        ],
+        [
+          "1/3",
+          "1/5",
+          "1/3",
+          "2",
+          "1"
+        ]
+      ],
+      "concept::Aksesuarlik": [
+        [
+          "1",
+          "3",
+          "9",
+          "3",
+          "5"
+        ],
+        [
+          "1/3",
+          "1",
+          "7",
+          "3",
+          "3"
+        ],
+        [
+          "1/9",
+          "1/7",
+          "1",
+          "1/5",
+          "1/5"
+        ],
+        [
+          "1/3",
+          "1/3",
+          "5",
+          "1",
+          "1/3"
+        ],
+        [
+          "1/5",
+          "1/3",
+          "5",
+          "3",
+          "1"
+        ]
+      ],
+      "concept::Agirlik": [
+        [
+          "1",
+          "1/2",
+          "3",
+          "4",
+          "2"
+        ],
+        [
+          "2",
+          "1",
+          "4",
+          "5",
+          "3"
+        ],
+        [
+          "1/3",
+          "1/4",
+          "1",
+          "2",
+          "1/2"
+        ],
+        [
+          "1/4",
+          "1/5",
+          "1/2",
+          "1",
+          "1/3"
+        ],
+        [
+          "1/2",
+          "1/3",
+          "2",
+          "3",
+          "1"
+        ]
+      ],
+      "concept::Kullanim_Kolayligi": [
+        [
+          "1",
+          "1/3",
+          "1/2",
+          "2",
+          "1/2"
+        ],
+        [
+          "3",
+          "1",
+          "2",
+          "5",
+          "2"
+        ],
+        [
+          "2",
+          "1/2",
+          "1",
+          "3",
+          "1/2"
+        ],
+        [
+          "1/2",
+          "1/5",
+          "1/3",
+          "1",
+          "1/4"
+        ],
+        [
+          "2",
+          "1/2",
+          "2",
+          "4",
+          "1"
+        ]
+      ],
+      "concept::Guvenlik": [
+        [
+          "1",
+          "4",
+          "5",
+          "2",
+          "3"
+        ],
+        [
+          "1/4",
+          "1",
+          "3",
+          "1/3",
+          "1/2"
+        ],
+        [
+          "1/5",
+          "1/3",
+          "1",
+          "1/4",
+          "1/4"
+        ],
+        [
+          "1/2",
+          "3",
+          "4",
+          "1",
+          "2"
+        ],
+        [
+          "1/3",
+          "2",
+          "4",
+          "1/2",
+          "1"
+        ]
+      ],
+      "concept::Estetik": [
+        [
+          "1",
+          "3",
+          "7",
+          "5",
+          "4"
+        ],
+        [
+          "1/3",
+          "1",
+          "5",
+          "3",
+          "2"
+        ],
+        [
+          "1/7",
+          "1/5",
+          "1",
+          "1/3",
+          "1/5"
+        ],
+        [
+          "1/5",
+          "1/3",
+          "3",
+          "1",
+          "1/2"
+        ],
+        [
+          "1/4",
+          "1/2",
+          "5",
+          "2",
+          "1"
+        ]
+      ],
+      "concept::Uretim_Kolayligi": [
+        [
+          "1",
+          "1/3",
+          "5",
+          "1/2",
+          "1/5"
+        ],
+        [
+          "3",
+          "1",
+          "7",
+          "2",
+          "1/3"
+        ],
+        [
+          "1/5",
+          "1/7",
+          "1",
+          "1/5",
+          "1/9"
+        ],
+        [
+          "2",
+          "1/2",
+          "5",
+          "1",
+          "1/5"
+        ],
+        [
+          "5",
+          "3",
+          "9",
+          "5",
+          "1"
+        ]
+      ],
+      "concept::Maliyet": [
+        [
+          "1",
+          "1/2",
+          "3",
+          "2",
+          "1/2"
+        ],
+        [
+          "2",
+          "1",
+          "4",
+          "3",
+          "1/2"
+        ],
+        [
+          "1/3",
+          "1/4",
+          "1",
+          "1/4",
+          "1/5"
+        ],
+        [
+          "1/2",
+          "1/3",
+          "4",
+          "1",
+          "1/3"
+        ],
+        [
+          "2",
+          "2",
+          "5",
+          "3",
+          "1"
+        ]
+      ],
+      "concept::Kablo_Dayanikliligi": [
+        [
+          "1",
+          "2",
+          "7",
+          "4",
+          "3"
+        ],
+        [
+          "1/2",
+          "1",
+          "5",
+          "3",
+          "2"
+        ],
+        [
+          "1/7",
+          "1/5",
+          "1",
+          "1/3",
+          "1/5"
+        ],
+        [
+          "1/4",
+          "1/3",
+          "3",
+          "1",
+          "1/2"
+        ],
+        [
+          "1/3",
+          "1/2",
+          "5",
+          "2",
+          "1"
+        ]
+      ],
+      "concept::Kilit_Dayanikliligi": [
+        [
+          "1",
+          "3",
+          "9",
+          "5",
+          "1"
+        ],
+        [
+          "1/3",
+          "1",
+          "7",
+          "3",
+          "1/3"
+        ],
+        [
+          "1/9",
+          "1/7",
+          "1",
+          "1/5",
+          "1/9"
+        ],
+        [
+          "1/5",
+          "1/3",
+          "5",
+          "1",
+          "1/5"
+        ],
+        [
+          "1",
+          "3",
+          "9",
+          "5",
+          "1"
+        ]
+      ],
+      "concept::Kapasite": [
+        [
+          "1",
+          "5",
+          "1/5",
+          "1/3",
+          "3"
+        ],
+        [
+          "1/5",
+          "1",
+          "1/9",
+          "1/7",
+          "1/3"
+        ],
+        [
+          "5",
+          "9",
+          "1",
+          "3",
+          "7"
+        ],
+        [
+          "3",
+          "7",
+          "1/3",
+          "1",
+          "5"
+        ],
+        [
+          "1/3",
+          "3",
+          "1/7",
+          "1/5",
+          "1"
+        ]
+      ],
+      "criteria": [
+        [
+          "1",
+          "5",
+          "3",
+          "5",
+          "1/3",
+          "4",
+          "3",
+          "3",
+          "1/5",
+          "1/5",
+          "2"
+        ],
+        [
+          "1/5",
+          "1",
+          "1/5",
+          "1",
+          "1/7",
+          "1/3",
+          "1/3",
+          "1/5",
+          "1/7",
+          "1/7",
+          "1/5"
+        ],
+        [
+          "1/3",
+          "5",
+          "1",
+          "6",
+          "1/7",
+          "3",
+          "2",
+          "2",
+          "1/6",
+          "1/6",
+          "1"
+        ],
+        [
+          "1/5",
+          "1",
+          "1/6",
+          "1",
+          "1/5",
+          "1/3",
+          "1/5",
+          "1/5",
+          "1/9",
+          "1/9",
+          "1"
+        ],
+        [
+          "3",
+          "7",
+          "7",
+          "5",
+          "1",
+          "3",
+          "7",
+          "7",
+          "2",
+          "2",
+          "3"
+        ],
+        [
+          "1/4",
+          "3",
+          "1/3",
+          "3",
+          "1/3",
+          "1",
+          "2",
+          "2",
+          "1/6",
+          "1/6",
+          "3"
+        ],
+        [
+          "1/3",
+          "3",
+          "1/2",
+          "5",
+          "1/7",
+          "1/2",
+          "1",
+          "1",
+          "1/7",
+          "1/7",
+          "1/3"
+        ],
+        [
+          "1/3",
+          "5",
+          "1/2",
+          "5",
+          "1/7",
+          "1/2",
+          "1",
+          "1",
+          "1/7",
+          "1/7",
+          "1/3"
+        ],
+        [
+          "5",
+          "7",
+          "6",
+          "9",
+          "1/2",
+          "6",
+          "7",
+          "7",
+          "1",
+          "1",
+          "4"
+        ],
+        [
+          "5",
+          "7",
+          "6",
+          "9",
+          "1/2",
+          "6",
+          "7",
+          "7",
+          "1",
+          "1",
+          "4"
+        ],
+        [
+          "1/2",
+          "5",
+          "1",
+          "1",
+          "1/3",
+          "1/3",
+          "3",
+          "3",
+          "1/4",
+          "1/4",
+          "1"
+        ]
+      ]
+    },
+    "criteria_weights": {
+      "Boyut": 0.08947052438813294,
+      "Aksesuarlik": 0.017405186101940695,
+      "Agirlik": 0.06108627673832923,
+      "Kullanim_Kolayligi": 0.020879638368880973,
+      "Guvenlik": 0.2188117711385549,
+      "Estetik": 0.05556441937190392,
+      "Uretim_Kolayligi": 0.03540121335747723,
+      "Maliyet": 0.03911178849662379,
+      "Kablo_Dayanikliligi": 0.20308099512067043,
+      "Kilit_Dayanikliligi": 0.20308099512067043,
+      "Kapasite": 0.05610719179681544
+    }
+  },
+  "topsis": {
+    "matrix": {
+      "A1_Zincir_Kilit": {
+        "Boyut": "",
+        "Aksesuarlik": "",
+        "Agirlik": "",
+        "Kullanim_Kolayligi": "",
+        "Guvenlik": "",
+        "Estetik": "",
+        "Uretim_Kolayligi": "",
+        "Maliyet": "",
+        "Kablo_Dayanikliligi": "",
+        "Kilit_Dayanikliligi": "",
+        "Kapasite": ""
+      },
+      "A2_Karabina": {
+        "Boyut": "",
+        "Aksesuarlik": "",
+        "Agirlik": "",
+        "Kullanim_Kolayligi": "",
+        "Guvenlik": "",
+        "Estetik": "",
+        "Uretim_Kolayligi": "",
+        "Maliyet": "",
+        "Kablo_Dayanikliligi": "",
+        "Kilit_Dayanikliligi": "",
+        "Kapasite": ""
+      },
+      "A3_Vakumlu_Disk": {
+        "Boyut": "",
+        "Aksesuarlik": "",
+        "Agirlik": "",
+        "Kullanim_Kolayligi": "",
+        "Guvenlik": "",
+        "Estetik": "",
+        "Uretim_Kolayligi": "",
+        "Maliyet": "",
+        "Kablo_Dayanikliligi": "",
+        "Kilit_Dayanikliligi": "",
+        "Kapasite": ""
+      },
+      "A4_Kemer": {
+        "Boyut": "",
+        "Aksesuarlik": "",
+        "Agirlik": "",
+        "Kullanim_Kolayligi": "",
+        "Guvenlik": "",
+        "Estetik": "",
+        "Uretim_Kolayligi": "",
+        "Maliyet": "",
+        "Kablo_Dayanikliligi": "",
+        "Kilit_Dayanikliligi": "",
+        "Kapasite": ""
+      },
+      "A5_Kablo": {
+        "Boyut": "",
+        "Aksesuarlik": "",
+        "Agirlik": "",
+        "Kullanim_Kolayligi": "",
+        "Guvenlik": "",
+        "Estetik": "",
+        "Uretim_Kolayligi": "",
+        "Maliyet": "",
+        "Kablo_Dayanikliligi": "",
+        "Kilit_Dayanikliligi": "",
+        "Kapasite": ""
+      }
+    },
+    "weights": {
+      "Boyut": "",
+      "Aksesuarlik": "",
+      "Agirlik": "",
+      "Kullanim_Kolayligi": "",
+      "Guvenlik": "",
+      "Estetik": "",
+      "Uretim_Kolayligi": "",
+      "Maliyet": "",
+      "Kablo_Dayanikliligi": "",
+      "Kilit_Dayanikliligi": "",
+      "Kapasite": ""
+    },
+    "criterion_types": {
+      "Boyut": "Profit",
+      "Aksesuarlik": "Profit",
+      "Agirlik": "Profit",
+      "Kullanim_Kolayligi": "Profit",
+      "Guvenlik": "Profit",
+      "Estetik": "Profit",
+      "Uretim_Kolayligi": "Profit",
+      "Maliyet": "Profit",
+      "Kablo_Dayanikliligi": "Profit",
+      "Kilit_Dayanikliligi": "Profit",
+      "Kapasite": "Profit"
+    }
+  },
+  "concept_screening": {
+    "evaluations": {
+      "Boyut": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "+",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Aksesuarlik": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "+",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Agirlik": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Kullanim_Kolayligi": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "+",
+        "A3_Vakumlu_Disk": "+",
+        "A4_Kemer": "-",
+        "A5_Kablo": "+"
+      },
+      "Guvenlik": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Estetik": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Uretim_Kolayligi": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "+",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "+",
+        "A5_Kablo": "+"
+      },
+      "Maliyet": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "+",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "+"
+      },
+      "Kablo_Dayanikliligi": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "-"
+      },
+      "Kilit_Dayanikliligi": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "-",
+        "A4_Kemer": "-",
+        "A5_Kablo": "0"
+      },
+      "Kapasite": {
+        "A1_Zincir_Kilit": "0",
+        "A2_Karabina": "-",
+        "A3_Vakumlu_Disk": "+",
+        "A4_Kemer": "+",
+        "A5_Kablo": "-"
+      }
+    },
+    "continue": {
+      "A1_Zincir_Kilit": "Yes",
+      "A2_Karabina": "Yes",
+      "A3_Vakumlu_Disk": "No",
+      "A4_Kemer": "Yes",
+      "A5_Kablo": "Yes"
+    }
+  },
+  "concept_scoring": {
+    "weights": {
+      "Boyut": "0.089471",
+      "Aksesuarlik": "0.017405",
+      "Agirlik": "0.061086",
+      "Kullanim_Kolayligi": "0.02088",
+      "Guvenlik": "0.218812",
+      "Estetik": "0.055564",
+      "Uretim_Kolayligi": "0.035401",
+      "Maliyet": "0.039112",
+      "Kablo_Dayanikliligi": "0.203081",
+      "Kilit_Dayanikliligi": "0.203081",
+      "Kapasite": "0.056107"
+    },
+    "ratings": {
+      "Boyut": {
+        "A1_Zincir_Kilit": "3",
+        "A2_Karabina": "4",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "2"
+      },
+      "Aksesuarlik": {
+        "A1_Zincir_Kilit": "5",
+        "A2_Karabina": "3",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "4",
+        "A5_Kablo": "2"
+      },
+      "Agirlik": {
+        "A1_Zincir_Kilit": "4",
+        "A2_Karabina": "5",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "4"
+      },
+      "Kullanim_Kolayligi": {
+        "A1_Zincir_Kilit": "3",
+        "A2_Karabina": "5",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "4"
+      },
+      "Guvenlik": {
+        "A1_Zincir_Kilit": "5",
+        "A2_Karabina": "3",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "5"
+      },
+      "Estetik": {
+        "A1_Zincir_Kilit": "5",
+        "A2_Karabina": "3",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "4",
+        "A5_Kablo": "2"
+      },
+      "Uretim_Kolayligi": {
+        "A1_Zincir_Kilit": "3",
+        "A2_Karabina": "4",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "3",
+        "A5_Kablo": "5"
+      },
+      "Maliyet": {
+        "A1_Zincir_Kilit": "2",
+        "A2_Karabina": "4",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "5"
+      },
+      "Kablo_Dayanikliligi": {
+        "A1_Zincir_Kilit": "5",
+        "A2_Karabina": "3",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "4"
+      },
+      "Kilit_Dayanikliligi": {
+        "A1_Zincir_Kilit": "5",
+        "A2_Karabina": "3",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "2",
+        "A5_Kablo": "5"
+      },
+      "Kapasite": {
+        "A1_Zincir_Kilit": "4",
+        "A2_Karabina": "2",
+        "A3_Vakumlu_Disk": "0",
+        "A4_Kemer": "3",
+        "A5_Kablo": "5"
+      }
+    },
+    "continue": {
+      "A1_Zincir_Kilit": "Yes",
+      "A2_Karabina": "Yes",
+      "A3_Vakumlu_Disk": "Yes",
+      "A4_Kemer": "Yes",
+      "A5_Kablo": "Yes"
+    }
+  },
+  "sensitivity_profiles": []
+}
