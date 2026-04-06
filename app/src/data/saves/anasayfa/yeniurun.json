@@ -1,0 +1,22 @@
+{
+  "konseptler": [
+    "A1_Zincir_Kilit",
+    "A2_Karabina",
+    "A3_Vakumlu_Disk",
+    "A4_Kemer",
+    "A5_Kablo"
+  ],
+  "kriterler": [
+    "Boyut",
+    "Aksesuarlik",
+    "Agirlik",
+    "Kullanim_Kolayligi",
+    "Guvenlik",
+    "Estetik",
+    "Uretim_Kolayligi",
+    "Maliyet",
+    "Kablo_Dayanikliligi",
+    "Kilit_Dayanikliligi",
+    "Kapasite"
+  ]
+}
