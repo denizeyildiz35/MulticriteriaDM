@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+.venv/
+
+# Public project - AGENTS.md describes internal monolith workspace
+# conventions, kept local-only, never committed.
+AGENTS.md
